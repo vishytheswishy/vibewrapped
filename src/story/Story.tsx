@@ -2,6 +2,7 @@
 import Link from "next/link";
 import {
   type CSSProperties,
+  Fragment,
   type PointerEvent,
   type ReactNode,
   useCallback,
@@ -377,19 +378,19 @@ export function Story({
               </dl>
             </>
           )}
-          {score && (
-            <>
-              <h3>{score.kind}</h3>
+          {score?.types.map(({ kind, evidence }) => (
+            <Fragment key={kind}>
+              <h3>{kind}</h3>
               <dl>
-                {score.evidence.map((v) => (
+                {evidence.map((v) => (
                   <div key={v.label}>
                     <dt>{v.label}</dt>
                     <dd>{v.value}</dd>
                   </div>
                 ))}
               </dl>
-            </>
-          )}
+            </Fragment>
+          ))}
         </dialog>
       </div>
     </Container>

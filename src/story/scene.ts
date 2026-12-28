@@ -1,7 +1,7 @@
 import { clockTime, type SceneId, type Story } from "../lib/story.ts";
 import type { Source } from "../lib/wire.ts";
 import { doneness } from "./palette.ts";
-import { n, wordsFor } from "./words.ts";
+import { n, typesLine, wordsFor } from "./words.ts";
 
 // Positions and crops live in the original render's integer cells. Both the
 // interactive story and the server-side print renderer consume this list.
@@ -248,8 +248,8 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
     image(`${tone}-note-${u}`, lx, ty, u * 11, u * 5, 1.46);
     const titleSize = Math.min(0.8, 15 / Math.max(1, title.length)) * u;
     const size = Math.min(0.56, Math.max(0.43, 26 / Math.max(1, body.length))) * u;
-    const lineCount = Math.max(1, Math.ceil((body.length * size * 0.5) / (u * 8.6)));
-    const offset = title && body ? lineCount * size * 0.54 : 0;
+    const lineCount = Math.max(1, Math.ceil((body.length * size * 0.53) / (u * 8.6)));
+    const offset = title && body ? lineCount * size * 0.62 : 0;
     if (title)
       say(
         title,
@@ -715,6 +715,7 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
     }
     case "cooked": {
       const result = story.cooked;
+      const type = result?.types[0];
       const level = doneness(result?.percent ?? null);
       if (level) {
         headline();
@@ -732,9 +733,9 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
         );
       } else {
         say("Your final form", left, h * (wide ? 0.23 : 0.15), span, head, true);
-        say(result?.kind ?? big, left, h * (wide ? 0.36 : 0.22), span, head * 1.12, true, 0.45);
+        say(type?.kind ?? big, left, h * (wide ? 0.36 : 0.22), span, head * 1.12, true, 0.45);
       }
-      if (result?.kind === "Slop Cannon" && !compact) {
+      if (result?.types.some(({ kind }) => kind === "Slop Cannon") && !compact) {
         const q = wide ? 19 : 8;
         image(
           wide ? "cannon-wide" : "cannon-tall",
@@ -745,7 +746,7 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
           1.31,
         );
       }
-      note(level ? (result?.kind ?? "") : "", result?.line ?? human, "cooked");
+      note(level ? (type?.kind ?? "") : "", result ? typesLine(result.types) : human, "cooked");
       break;
     }
   }

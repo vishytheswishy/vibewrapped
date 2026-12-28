@@ -4,7 +4,7 @@ import type { Activity } from "../src/lib/activities.ts";
 import { type Language, languageOf } from "../src/lib/languages.ts";
 import { TOO_BIG } from "../src/lib/legends.ts";
 import { modelFor, type Tool, toolFor } from "../src/lib/names.ts";
-import { type Spoken, type Swear, vocabulary } from "../src/lib/vocabulary.ts";
+import { isLong, type Spoken, type Swear, vocabulary } from "../src/lib/vocabulary.ts";
 import type { SessionSample, Source } from "../src/lib/wire.ts";
 
 /** A pause longer than this ends a stretch of active time. */
@@ -140,7 +140,7 @@ export class Session {
   readonly #languages = new Map<Language, number>();
   readonly #spoken: Spoken = { words: {}, swears: {} };
   #orders = 0;
-  readonly #habits = { interruptions: 0, planned: 0, handsOff: 0 };
+  readonly #habits = { interruptions: 0, planned: 0, handsOff: 0, long: 0 };
 
   constructor(
     readonly source: Source,
@@ -174,6 +174,7 @@ export class Session {
     const said = spoken(text);
     if (planned) this.#habits.planned += 1;
     if (handsOff) this.#habits.handsOff += 1;
+    if (isLong(said)) this.#habits.long += 1;
     this.survey.hear(said);
     const { words, swears } = vocabulary(said);
     for (const [word, times] of Object.entries(words))

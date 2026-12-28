@@ -157,8 +157,8 @@ export async function isLeader(db: Db, userId: string, year: number): Promise<bo
 export async function joinLeaders(db: Db, userId: string, year: number): Promise<void> {
   const cooked = (await storyOf(db, userId, year))?.cooked;
   if (cooked?.basis !== "lines") return;
-  const { percent, kind, language } = cooked;
-  const row = { percent, kind, language, lines: Math.round(cooked.lines) };
+  const { percent, types, language } = cooked;
+  const row = { percent, kind: types[0]?.kind ?? "", language, lines: Math.round(cooked.lines) };
   await db
     .insert(leader)
     .values({ userId, year, ...row })

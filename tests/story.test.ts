@@ -27,7 +27,7 @@ function sample(from: string, minutes: number, extra: Partial<SessionSample> = {
     tools: {},
     spent: {},
     written: { lines: 0, languages: {} },
-    habits: { interruptions: 0, planned: 0, handsOff: 0 },
+    habits: { interruptions: 0, planned: 0, handsOff: 0, long: 0 },
     spoken: { words: {}, swears: {} },
     ...extra,
   };
@@ -164,25 +164,47 @@ describe("how cooked", () => {
 });
 
 describe("types", () => {
-  const story = (handsOff: number, interruptions = 0) => {
+  const story = ({ handsOff = 0, interruptions = 0, long = 0, lines = 50_000 }) => {
     const day = sample("2026-03-02T10:00:00Z", 60, {
       prompts: Array.from({ length: 20 }, (_, i) => at("2026-03-02T10:00:00Z") + i),
-      habits: { interruptions, planned: 0, handsOff },
-      written: { lines: 50_000, languages: { Rust: 50_000 } },
+      habits: { interruptions, planned: 0, handsOff, long },
+      written: { lines, languages: { Rust: lines } },
     });
-    return tell([day]).cooked?.kind;
+    return tell([day]);
   };
+  const types = (habits: Parameters<typeof story>[0]) =>
+    story(habits).cooked?.types.map(({ kind }) => kind);
+
   test("a Slop Cannon ships a lot of code that nobody had to approve", () => {
-    expect(story(20)).toBe("Slop Cannon");
-    expect(story(0)).not.toBe("Slop Cannon");
+    expect(types({ handsOff: 20 })).toEqual(["Slop Cannon"]);
+    expect(types({ handsOff: 0 })).not.toContain("Slop Cannon");
     // Someone who keeps stopping it is reading along.
-    expect(story(20, 10)).toBe("Claude Abooser");
+    expect(types({ handsOff: 20, interruptions: 10 })).toEqual(["Claude Abooser"]);
+  });
+  test("someone can be three at once, strongest first", () => {
+    const told = story({ handsOff: 20, interruptions: 1, long: 2 });
+    expect(told.cooked?.types.map(({ kind }) => kind)).toEqual([
+      "Slop Cannon",
+      "Claude Abooser",
+      "Yapmaxxer",
+    ]);
+    expect(wordsFor("cooked", told).human).toBe(
+      "Slop Cannon. Approvals off. Human reviews: zero. LGTM. With Claude Abooser traits. Tends to yapmax.",
+    );
+  });
+  test("a habit has to stand out, or there's only the Larper", () => {
+    expect(types({ lines: 10, long: 1 })).toEqual(["Certified Larper"]);
   });
 });
 
-test("the demo is a Slop Cannon", () => {
+test("the demo is a Slop Cannon, and two more", () => {
   const { cooked } = demoStory();
-  expect(cooked).toMatchObject({ kind: "Slop Cannon", basis: "lines", language: "TypeScript" });
+  expect(cooked).toMatchObject({ basis: "lines", language: "TypeScript" });
+  expect(cooked?.types.map(({ kind }) => kind)).toEqual([
+    "Slop Cannon",
+    "Agentmaxxer",
+    "Tokenmaxxer",
+  ]);
 });
 
 test("adds up words and swears, and prints swears masked", () => {
@@ -225,7 +247,7 @@ describe("patch notes", () => {
     Array.from({ length: count }, () =>
       sample("2026-03-02T10:00:00Z", 50, {
         prompts: Array.from({ length: 10 }, (_, i) => at("2026-03-02T10:00:00Z") + i),
-        habits: { interruptions, planned, handsOff: 0 },
+        habits: { interruptions, planned, handsOff: 0, long: 0 },
       }),
     );
   test("says nothing from a handful of sessions", () => {

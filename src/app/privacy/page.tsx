@@ -31,8 +31,8 @@ export default function Privacy() {
         <li>Your IP address and browser name while you're signed in, to keep the account safe.</li>
         <li>
           Session times, counts of tokens, tools, lines and prompts, how long went to each kind of
-          work, the AI models and programming languages you used, how often you cut in or had
-          approvals off, and your time zone.
+          work, the AI models and programming languages you used, how often you cut in, had
+          approvals off or wrote a long prompt, and your time zone.
         </li>
         <li>
           If you sign in with GitHub, your username and your contribution total for the year. We

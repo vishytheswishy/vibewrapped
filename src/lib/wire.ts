@@ -62,6 +62,8 @@ export const sessionSample = z.strictObject({
     planned: count,
     /** Prompts sent with approvals off, so the agent never had to ask a person. */
     handsOff: count,
+    /** Prompts of 40 words or more. Pasted ones don't count. */
+    long: count,
   }),
   /** How often the person used each word on a fixed public list. No other word is sent. */
   spoken: z.strictObject({

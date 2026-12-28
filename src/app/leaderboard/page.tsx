@@ -49,8 +49,8 @@ export default async function LeaderboardPage() {
       </ol>
       <p>
         <small>
-          Everyone here asked to be. Their number is every line their agents wrote, counted in their
-          own browser. So it's bragging, not proof. More lines isn't better code.
+          Everyone here asked to be. Their number is every line their agents wrote, counted on their
+          own computer. So it's bragging, not proof. More lines isn't better code.
         </small>
       </p>
     </main>

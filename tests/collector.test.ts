@@ -85,7 +85,7 @@ describe("Claude Code", () => {
       }),
     );
     expect(sessions[0]?.prompts).toHaveLength(2);
-    expect(sessions[0]?.habits).toEqual({ interruptions: 1, planned: 1, handsOff: 0 });
+    expect(sessions[0]?.habits).toEqual({ interruptions: 1, planned: 1, handsOff: 0, long: 0 });
   });
 
   test("knows which prompts went out with approvals off", async () => {
@@ -100,7 +100,22 @@ describe("Claude Code", () => {
         ],
       }),
     );
-    expect(sessions[0]?.habits).toEqual({ interruptions: 0, planned: 1, handsOff: 2 });
+    expect(sessions[0]?.habits).toEqual({ interruptions: 0, planned: 1, handsOff: 2, long: 0 });
+  });
+
+  test("a long prompt is 40 typed words, and a paste isn't one", async () => {
+    const one = claude(1);
+    const { sessions } = await read(
+      await logs({
+        [`claude/projects/a/${uuid(1)}.jsonl`]: [
+          one.ask(T(0), "so ".repeat(40)),
+          one.ask(T(1), "so ".repeat(39)),
+          one.ask(T(2), `look at this \`\`\`${"log ".repeat(60)}\`\`\``),
+          one.ask(T(3), "so ".repeat(400)),
+        ],
+      }),
+    );
+    expect(sessions[0]?.habits.long).toBe(1);
   });
 
   test("counts only listed words, and none from code, paths or pasted text", async () => {

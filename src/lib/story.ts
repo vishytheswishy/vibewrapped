@@ -102,10 +102,18 @@ export interface Story {
     /** Lines added in an average day, days off included. */
     lines: number;
     language: Language | null;
-    kind: string;
-    line: string;
-    evidence: { value: string; label: string }[];
+    /** Up to three habits that stand out, the strongest first. */
+    types: Type[];
   } | null;
+}
+
+export interface Type {
+  kind: string;
+  line: string;
+  /** How it reads when it isn't the strongest: "with …" in second place, "tends to …" in third. */
+  traits: string;
+  tends: string;
+  evidence: { value: string; label: string }[];
 }
 
 const DAY = 86_400;
@@ -234,23 +242,30 @@ interface Habits {
   handsOff: number;
   /** Lines written against the median legend, or null when they don't write code. */
   legends: number | null;
+  /** Prompts of 40 words or more. */
+  long: number;
   streak: number;
 }
 
-/** Names the habit that stands out most. Each score is 1 when the habit is already strong. */
+/** Below this a habit isn't strong enough to name someone after. */
+const STANDS_OUT = 0.35;
+const MOST_TYPES = 3;
+
+/** Names the habits that stand out most. Each score is 1 when the habit is already strong. */
 function classify(
   story: Story,
-  { nightShare, interruptions, handsOff, legends, streak }: Habits,
-): { kind: string; line: string; evidence: { value: string; label: string }[] } | null {
+  { nightShare, interruptions, handsOff, long, legends, streak }: Habits,
+): Type[] | null {
   const { time, marathon, night, swarm, books: slop } = story;
   if (!time) return null;
   const span = story.days.length;
   const longest = (marathon?.active ?? 0) / 3600;
   const hours = { value: n(time.minutes / 60), label: "hours with an agent running" };
-  const daily = time.prompts / time.activeDays;
+  const yapping = long / Math.max(1, time.prompts);
   const steering = interruptions / Math.max(1, time.prompts);
   const written = slop?.output ?? 0;
   const swears = (story.words?.swears ?? 0) / Math.max(1, time.prompts);
+  const favorite = story.app?.[0]?.name ?? "Claude";
   const unchecked = Math.min(1, handsOff / Math.max(1, time.prompts));
   const kinds = [
     {
@@ -258,10 +273,11 @@ function classify(
       score: (legends ?? 0) * unchecked * Math.max(0, 1 - steering / 0.12),
       kind: "Slop Cannon",
       line: "Approvals off. Human reviews: zero. LGTM.",
+      traits: "Slop Cannon traits",
+      tends: "ship slop",
       evidence: [
         { value: percent(unchecked), label: "of prompts sent with approvals off" },
         { value: percent(steering), label: "of prompts where you hit stop" },
-        hours,
       ],
     },
     {
@@ -269,76 +285,92 @@ function classify(
       score: books(written / time.activeDays) / 10,
       kind: "Tokenmaxxer",
       line: "Burned a library's worth of tokens. Read the last message.",
+      traits: "Tokenmaxxer traits",
+      tends: "tokenmax",
       evidence: [
         { value: n(books(written)), label: "books’ worth of output" },
         { value: n(books(written / time.activeDays)), label: "on an average active day" },
-        hours,
       ],
     },
     {
       score: nightShare / 0.35,
-      kind: "Cortisol Farmer",
+      kind: "Clinically Awake",
       line: "One more prompt, says person on their ninth last prompt.",
+      traits: "no known bedtime",
+      tends: "skip sleep",
       evidence: [
         { value: percent(nightShare), label: "of prompts sent from 10 pm to 5 am" },
         { value: night ? clockTime(night.latest.minute) : "–", label: "latest prompt of a night" },
-        hours,
       ],
     },
     {
       score: Math.max((swarm?.agents ?? 0) / time.sessions / 3, (swarm?.together ?? 0) / 60),
       kind: "Agentmaxxer",
       line: "Has a whole org chart. Couldn't name one thing it did.",
+      traits: "Agentmaxxer traits",
+      tends: "agentmax",
       evidence: [
         { value: n(swarm?.agents ?? 0), label: "subagents sent out" },
         { value: n(swarm?.together ?? 0), label: "of them at once, at worst" },
-        hours,
       ],
     },
     {
       score: longest / 12,
       kind: "Dangerously Locked In",
       line: "Sat down for one quick thing. Was not seen again.",
+      traits: "a locking-in problem",
+      tends: "lock in",
       evidence: [
         { value: `${n(longest)} h`, label: "in one session" },
         { value: n(marathon?.prompts ?? 0), label: "prompts to finish it" },
-        hours,
       ],
     },
     {
       score: (steering + swears) / 0.12,
-      kind: `${story.app?.[0]?.name ?? "Claude"} Abooser`,
+      kind: `${favorite} Abooser`,
       line: "Hits stop. Swears at it. Asks it for a favor.",
+      traits: `${favorite} Abooser traits`,
+      tends: `aboose ${favorite}`,
       evidence: [
         { value: n(interruptions), label: "interruptions" },
         { value: n(story.words?.swears ?? 0), label: "swears" },
-        hours,
       ],
     },
     {
       score: span >= 21 ? time.activeDays / span / 0.85 : 0,
-      kind: "Grassmogged",
+      kind: "Allergic to Grass",
       line: "Hasn't touched grass in a while. Grass is doing great.",
+      traits: "a grass allergy",
+      tends: "avoid grass",
       evidence: [
         { value: percent(time.activeDays / span), label: "of days had a session" },
         { value: n(streak), label: `${plural(streak, "day")} in a row` },
-        hours,
       ],
     },
     {
-      score: daily / 60,
+      score: yapping / 0.25,
       kind: "Yapmaxxer",
-      line: "Does none of the work. Yaps at the thing that does.",
+      line: "The prompt has chapters. The agent skimmed it.",
+      traits: "Yapmaxxer traits",
+      tends: "yapmax",
       evidence: [
-        { value: n(time.prompts), label: plural(time.prompts, "prompt") },
-        { value: n(daily), label: "on an average active day" },
-        hours,
+        { value: percent(yapping), label: "of prompts ran 40 words or more" },
+        { value: n(long), label: `long ${plural(long, "prompt")}` },
       ],
     },
+  ];
+  const strongest = kinds
+    .filter(({ score }) => score > STANDS_OUT)
+    .toSorted((a, b) => b.score - a.score)
+    .slice(0, MOST_TYPES)
+    .map(({ score: _score, ...type }) => type);
+  if (strongest.length > 0) return strongest;
+  return [
     {
-      score: 0.35,
       kind: "Certified Larper",
       line: "Says “agentic” in meetings. The logs say otherwise.",
+      traits: "",
+      tends: "",
       evidence: [
         { value: n(time.sessions), label: plural(time.sessions, "session") },
         { value: n(time.activeDays), label: `active ${plural(time.activeDays, "day")}` },
@@ -346,8 +378,6 @@ function classify(
       ],
     },
   ];
-  const { score: _score, ...winner } = kinds.reduce((a, b) => (b.score > a.score ? b : a));
-  return winner;
 }
 
 export function clockTime(minute: number): string {
@@ -533,18 +563,19 @@ export function tellStory(
     cooked: null,
   };
   const nightly = sum([...hours.slice(22), ...hours.slice(0, 5)]);
-  const type = classify(story, {
+  const types = classify(story, {
     nightShare: nightly / Math.max(1, prompts.length),
     interruptions: sum(sessions.map((session) => session.habits.interruptions)),
     handsOff: sum(sessions.map((session) => session.habits.handsOff)),
+    long: sum(sessions.map((session) => session.habits.long)),
     legends,
     streak: seam?.days ?? 0,
   });
   const record = Math.max(FEWEST_DAYS, days.length);
   return {
     ...story,
-    cooked: type && {
-      ...type,
+    cooked: types && {
+      types,
       basis: legends ? "lines" : "hours",
       lines: lines / record,
       language: (ranked([languages])[0]?.[0] as Language | undefined) ?? null,

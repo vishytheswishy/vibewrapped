@@ -29,6 +29,13 @@
       "when": 1798498723001,
       "tag": "0003_hands_off",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798501552056,
+      "tag": "0004_long_prompts",
+      "breakpoints": true
     }
   ]
 }

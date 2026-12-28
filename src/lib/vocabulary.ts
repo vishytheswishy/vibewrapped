@@ -94,15 +94,24 @@ export interface Spoken {
   swears: Partial<Record<Swear, number>>;
 }
 
-/** Counts the listed words in one prompt. Code, links, paths and quoted output are left out. */
-export function vocabulary(text: string): Spoken {
-  const found: Spoken = { words: {}, swears: {} };
-  if (text.length > LONGEST_SPEECH) return found;
-  const said = text
+/** What someone typed themselves: no code, links, paths, quoted output or long pastes. */
+function prose(text: string): string {
+  if (text.length > LONGEST_SPEECH) return "";
+  return text
     .replace(/```[\s\S]*?(?:```|(?![\s\S]))|`[^`]*`|^\s*>.*$|\[[^\]]*\]/gm, " ")
     .replace(/\S*(?:[/\\@_=]|\w\.\w)\S*/g, " ")
     .replaceAll("’", "'")
     .toLowerCase();
+}
+
+/** Whether a prompt ran to 40 words or more. */
+export const isLong = (text: string): boolean =>
+  (prose(text).match(/[\p{L}\p{N}][\p{L}\p{N}'-]*/gu)?.length ?? 0) >= 40;
+
+/** Counts the listed words in one prompt. */
+export function vocabulary(text: string): Spoken {
+  const found: Spoken = { words: {}, swears: {} };
+  const said = prose(text);
   for (const [word] of said.matchAll(/(?<![\w'-])[a-z]+(?:'[a-z]+)?(?![\w'-])/g)) {
     const known = entry(word);
     if (!known) continue;

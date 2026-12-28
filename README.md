@@ -19,7 +19,7 @@ afterwards.
 You can also pick a folder yourself. Then the page counts inside your browser tab and sends nothing until you press Send.
 
 What it sends: session times, token counts by model, uses of tools in 12 fixed groups, seconds per activity, how many lines, which
-public programming languages those lines were in, how often you cut in, used plan mode or had approvals off, and how often you used each word on
+public programming languages those lines were in, how often you cut in, used plan mode, had approvals off or wrote a long prompt, and how often you used each word on
 [a fixed public list](src/lib/vocabulary.ts), swears included. Session IDs are hashed. Any model or tool that isn't on a list
 of public names is sent as "other", and lines in a language that isn't on the list are sent without one.
 
@@ -58,12 +58,13 @@ It's a joke with real numbers, so know what it leaves out:
 
 ## The types
 
-You get the one habit that stands out most. A few of them:
+You can be several. Your card shows the three habits that stand out most, strongest first. A few of them:
 
 - **Slop Cannon:** a lot of code, sent with approvals off, and you hardly ever hit stop. That's what the logs show. We
   can't see whether someone reviewed it on GitHub later.
 - **Claude Abooser** (or Codex): you stop it and swear at it a lot.
-- **Tokenmaxxer, Agentmaxxer, Yapmaxxer:** the most output, subagents or prompts.
+- **Tokenmaxxer, Agentmaxxer:** a lot of output, or a lot of subagents.
+- **Yapmaxxer:** a lot of your prompts run 40 words or more. Pastes over 1,000 characters don't count.
 - **Certified Larper:** nothing stood out.
 
 The rest are in [`src/lib/story.ts`](src/lib/story.ts).

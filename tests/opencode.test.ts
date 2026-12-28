@@ -166,7 +166,7 @@ test("reads OpenCode 1 from a database whose changes aren't merged yet", async (
   expect(main?.written).toEqual({ lines: 6, languages: { TypeScript: 2, Python: 1, Rust: 3 } });
   expect(main?.tools).toEqual({ Edit: 5, Shell: 1, Other: 1 });
   expect(main?.spent.Testing).toBe(62);
-  expect(main?.habits).toEqual({ interruptions: 1, planned: 1, handsOff: 0 });
+  expect(main?.habits).toEqual({ interruptions: 1, planned: 1, handsOff: 0, long: 0 });
   expect(main?.spoken.swears).toEqual({ damn: 1 });
   const sent = JSON.stringify(upload.parse({ version: 1, year: 2026, timeZone: "UTC", sessions }));
   for (const secret of ["SECRET", "acme", "/work", "ses_main", "a.ts", "bun test"])
@@ -232,8 +232,8 @@ test("reads OpenCode 2, and an upgraded chat only once", async () => {
   expect(
     sessions.map((one) => [one.prompts.length, one.written.lines, one.habits, one.usage[0]?.model]),
   ).toEqual([
-    [1, 2, { interruptions: 0, planned: 0, handsOff: 0 }, "Claude Opus 4.5"],
-    [2, 2, { interruptions: 1, planned: 1, handsOff: 0 }, "Claude Opus 4.5"],
+    [1, 2, { interruptions: 0, planned: 0, handsOff: 0, long: 0 }, "Claude Opus 4.5"],
+    [2, 2, { interruptions: 1, planned: 1, handsOff: 0, long: 0 }, "Claude Opus 4.5"],
   ]);
 });
 

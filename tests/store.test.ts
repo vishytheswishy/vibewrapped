@@ -147,10 +147,13 @@ test("the migration scrambles IDs the way the counter does, so an old chat isn't
     endedAt: old.end,
     data: old as SessionSample,
   });
-  const statements = await Bun.file("drizzle/0003_hands_off.sql").text();
-  for (const statement of statements.split("--> statement-breakpoint")) await db.execute(statement);
+  for (const file of ["0003_hands_off", "0004_long_prompts"]) {
+    const statements = await Bun.file(`drizzle/${file}.sql`).text();
+    for (const statement of statements.split("--> statement-breakpoint"))
+      await db.execute(statement);
+  }
   const [row] = await db.select().from(schema.sample);
   const id = scrambled(raw);
   expect(row?.sessionId).toBe(id);
-  expect(row?.data).toEqual({ ...first, id, habits: { ...old.habits, handsOff: 0 } });
+  expect(row?.data).toEqual({ ...first, id, habits: { ...old.habits, handsOff: 0, long: 0 } });
 });

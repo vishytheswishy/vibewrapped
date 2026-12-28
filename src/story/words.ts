@@ -9,7 +9,7 @@ import {
   workWeeks,
 } from "../lib/human.ts";
 import { LINUS } from "../lib/legends.ts";
-import { clockTime, type SceneId, type Story } from "../lib/story.ts";
+import { clockTime, type SceneId, type Story, type Type } from "../lib/story.ts";
 import { SWEARS, WORDS } from "../lib/vocabulary.ts";
 
 export const n = (value: number) => Math.round(value).toLocaleString("en-US");
@@ -44,6 +44,12 @@ export interface Card {
 const isLate = (minute: number) => minute >= 22 * 60 || minute < 5 * 60;
 const times = (value: number) => (value >= 10 ? n(value) : String(Number(value.toFixed(1))));
 
+/** What goes under the strongest type: its joke, then the other two. */
+export const typesLine = ([first, second, third]: Type[]): string =>
+  [first?.line, second && `With ${second.traits}.`, third && `Tends to ${third.tends}.`]
+    .filter(Boolean)
+    .join(" ");
+
 const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => Card } = {
   intro: ({ first }, { year }) => ({
     setup: `Your ${year} with AI`,
@@ -56,7 +62,7 @@ const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => C
     setup: "You spent",
     big: n(minutes),
     unit: `${minutes === 1 ? "minute" : "minutes"} with AI`,
-    human: `That's ${workWeeks(minutes / 60)} of dodging the permanent underclass.`,
+    human: `That's ${workWeeks(minutes / 60)}. You weren't even paid.`,
     fine: `${count(sessions, "session")}, ${count(prompts, "prompt")}. Chats running side by side count once here. Add them all up and it's ${n(agentHours)} hours, or ${times(engineerYears(agentHours))} years of a full-time job.`,
   }),
   app: ([top, second]) => ({
@@ -79,7 +85,7 @@ const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => C
     setup: "Most of it went on",
     big: top?.activity ?? "Vibes",
     unit: `${n(top?.minutes ?? 0)} minutes`,
-    human: `${percent(top?.share ?? 0)} of your time. The rest is lore.`,
+    human: `${percent(top?.share ?? 0)} of your time. The rest was “quick questions.”`,
     fine: "Worked out from what your agent was doing. Chatting is when it used no tools: it was writing back, or you were typing. Productivity is your connected apps and skills.",
   }),
   books: ({ output, fresh, cached }) => ({
@@ -103,7 +109,7 @@ const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => C
     big: clockTime(latest.minute),
     unit: `on ${date(latest.date)}`,
     human: isLate(latest.minute)
-      ? "Cortisol: maxxed. Skincare: ruined."
+      ? "It was not one more prompt."
       : "In bed at a normal hour. Suspicious.",
     fine: `Your busiest hour starts at ${clockTime(peakHour * 60)}.`,
   }),
@@ -158,14 +164,14 @@ const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => C
     unit: count(notes.length, "balance change"),
     human: "Based on your sessions. Patterns, not proof.",
   }),
-  cooked: ({ percent: cooked, basis, kind, line }) => ({
+  cooked: ({ percent: cooked, basis, types }) => ({
     setup:
       basis === "lines"
         ? `Linus Torvalds: ${LINUS}% cooked. You:`
         : "A full-time job: 100% cooked. You:",
     big: `${n(cooked)}%`,
     unit: "cooked",
-    human: `${kind}. ${line}`,
+    human: `${types[0]?.kind}. ${typesLine(types)}`,
     fine:
       basis === "lines"
         ? "100% is the middle of 17 known engineers, from Linus Torvalds to Mitchell Hashimoto, by lines they added on public GitHub in the year before Opus 4.5. It’s scaled to your time on record (at least 30 days). We leave out merges and changes over 2,000 lines. More lines isn’t better."
