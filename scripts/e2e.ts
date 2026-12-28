@@ -333,7 +333,8 @@ try {
   check(
     "someone who only uses Cowork gets a story with no engineers in it",
     (await bob.locator('input[value="cooked"]').count()) === 1 &&
-      (await bob.locator('input[value="legends"], input[value="today"]').count()) === 0,
+      (await bob.locator('input[value="today"]').count()) === 0 &&
+      (await bob.getByRole("button", { name: /leaderboard/i }).count()) === 0,
   );
 
   // Four sign-ins this quickly from one address would be refused, so the phone gets its own.
@@ -364,6 +365,19 @@ try {
   await safari.locator(".receipt").getByText("20 sessions").waitFor();
   check("Safari reads Claude Code", true);
   await mac.close();
+
+  const onBoard = async () => {
+    await stranger.goto(`${SITE}/leaderboard`);
+    return stranger.locator(".leaderboard li", { hasText: "Ann Example" }).count();
+  };
+  check("nobody is on the leaderboard without asking", (await onBoard()) === 0);
+  await ann.getByRole("button", { name: "Put me on the leaderboard" }).click();
+  await ann.getByRole("button", { name: "Take me off" }).waitFor();
+  check("anyone can see the leaderboard once they join", (await onBoard()) === 1);
+  await stranger.screenshot({ path: join(shots, "leaderboard.png"), fullPage: true });
+  await ann.getByRole("button", { name: "Take me off" }).click();
+  await ann.getByRole("button", { name: "Put me on the leaderboard" }).waitFor();
+  check("and it forgets them when they leave", (await onBoard()) === 0);
 
   await ann.getByRole("button", { name: /turn off/i }).click();
   await ann.getByRole("button", { name: /make a link/i }).waitFor();

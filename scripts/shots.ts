@@ -1,8 +1,8 @@
-/** bun scripts/shots.ts [http://localhost:3111/demo] [shots/stage2] [calm] */
+/** bun scripts/shots.ts [http://localhost:3111/demo] [shots/stage3] [calm] */
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 
-const [url = "http://localhost:3111/demo", folder = "shots/stage2", mode] = process.argv.slice(2);
+const [url = "http://localhost:3111/demo", folder = "shots/stage3", mode] = process.argv.slice(2);
 const calm = mode === "calm";
 const browser = await chromium.launch();
 try {
@@ -29,7 +29,7 @@ try {
       for (;;) {
         const card = page.locator(".card");
         const scene = await card.getAttribute("id");
-        await page.waitForTimeout(calm ? 260 : scene === "legends" ? 5700 : 3450);
+        await page.waitForTimeout(calm ? 260 : scene === "today" ? 5700 : 3450);
         console.log(device, scene);
         const png = await page.screenshot({ path: `${dir}/${scene}.png` });
         images.push(png.toString("base64"));

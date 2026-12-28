@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { activityFor } from "../src/lib/activities.ts";
+import { toolFor } from "../src/lib/names.ts";
 import { linesWith } from "./lines.ts";
-import { isCommit, isExcluded, linesAdded, plusLines, type Survey, type Tokens } from "./survey.ts";
+import { isExcluded, linesAdded, plusLines, type Survey, type Tokens } from "./survey.ts";
 
 const usage = z.object({
   input_tokens: z.number(),
@@ -25,19 +27,15 @@ const change = z.object({
   content: z.string().optional(),
 });
 
-/** Finished work, read only to count lines, languages and commits. */
-const done = z.union([
-  z.object({
-    type: z.literal("FileChange"),
-    status: z.literal("completed"),
-    changes: z.record(z.string(), change),
-  }),
-  z.object({
-    type: z.literal("CommandExecution"),
-    exit_code: z.literal(0),
-    command: z.array(z.string()),
-  }),
-]);
+/** A finished patch, read only to count lines and languages. */
+const patched = z.object({
+  type: z.literal("FileChange"),
+  status: z.literal("completed"),
+  changes: z.record(z.string(), change),
+});
+
+/** Read only to tell a test from a commit. The command is the last part, after the shell. */
+const ran = z.object({ command: z.array(z.string()) });
 
 const linesIn = ({ type, unified_diff, content }: z.infer<typeof change>) =>
   unified_diff !== undefined
@@ -154,7 +152,7 @@ export class CodexReader {
     // Newer versions write both an old and a new record of the same thing. The old
     // ones are kept aside and used only when a file has nothing newer.
     const olderUsage: [number, string, Tokens][] = [];
-    const olderTools: string[] = [];
+    const olderTools: [number, string][] = [];
     const olderPatches: string[] = [];
     const olderPrompts: [number, string][] = [];
 
@@ -216,11 +214,13 @@ export class CodexReader {
             }
           } else if (!NOT_TOOLS.has(event.item.type)) {
             session.tool(event.item.type);
-            const { data: work } = done.safeParse(event.item);
-            if (work?.type === "FileChange")
-              for (const [path, one] of Object.entries(work.changes))
-                session.wrote(linesIn(one), path);
-            else if (work && isCommit(work.command.join(" "))) session.committed();
+            session.ends(
+              ms,
+              activityFor(toolFor(event.item.type), ran.safeParse(event.item).data?.command.at(-1)),
+            );
+            const { data: patch } = patched.safeParse(event.item);
+            for (const [path, one] of Object.entries(patch?.changes ?? {}))
+              session.wrote(linesIn(one), path);
           }
           break;
         case "token_count": {
@@ -237,7 +237,7 @@ export class CodexReader {
           break;
         case "function_call":
         case "custom_tool_call":
-          olderTools.push(event.name);
+          olderTools.push([ms, event.name]);
           if (event.name === "apply_patch" && event.input) olderPatches.push(event.input);
           break;
         case "turn_aborted":
@@ -253,7 +253,10 @@ export class CodexReader {
     const session = this.survey.session("codex", head.id.toLowerCase(), kinds.parse(head.source));
     if (!sawRecord) for (const [ms, name, tokens] of olderUsage) session.spend(ms, name, tokens);
     if (!sawItem) {
-      for (const name of olderTools) session.tool(name);
+      for (const [ms, name] of olderTools) {
+        session.tool(name);
+        session.ends(ms, activityFor(toolFor(name)));
+      }
       for (const patch of olderPatches)
         for (const part of patch.split(/^\*\*\* (?:Add|Update) File: /m).slice(1))
           session.wrote(plusLines(part), part.slice(0, part.indexOf("\n")).trim());

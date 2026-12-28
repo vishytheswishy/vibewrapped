@@ -5,7 +5,13 @@ import { z } from "zod";
 import { db } from "../../db/index.ts";
 import { viewer } from "../../lib/auth.ts";
 import { YEAR } from "../../lib/site.ts";
-import { closeShare, openShare, removeUploads } from "../../lib/store.ts";
+import {
+  closeShare,
+  joinLeaders,
+  leaveLeaders,
+  openShare,
+  removeUploads,
+} from "../../lib/store.ts";
 import { SCENES } from "../../lib/story.ts";
 
 async function owner(): Promise<string> {
@@ -24,6 +30,16 @@ export async function share(form: FormData): Promise<void> {
 
 export async function unshare(): Promise<void> {
   await closeShare(db, await owner(), YEAR);
+  revalidatePath("/me");
+}
+
+export async function joinBoard(): Promise<void> {
+  await joinLeaders(db, await owner(), YEAR);
+  revalidatePath("/me");
+}
+
+export async function leaveBoard(): Promise<void> {
+  await leaveLeaders(db, await owner(), YEAR);
   revalidatePath("/me");
 }
 

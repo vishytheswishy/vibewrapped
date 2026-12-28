@@ -1,8 +1,9 @@
 import { z } from "zod";
+import { activityFor } from "../src/lib/activities.ts";
+import { toolFor } from "../src/lib/names.ts";
 import { linesWith } from "./lines.ts";
 import {
   hashId,
-  isCommit,
   isExcluded,
   linesAdded,
   plusLines,
@@ -13,7 +14,7 @@ import {
 
 const tokens = z.number().nullish();
 
-/** Only read to count lines, languages and commits. A tool with other inputs reads as empty. */
+/** Only read to count lines and languages, and to tell a test from a commit. A tool with other inputs reads as empty. */
 const input = z
   .object({
     old_string: z.string(),
@@ -102,11 +103,10 @@ const NOT_TYPED =
 interface Plan {
   lines: number;
   path: string;
-  commit: boolean;
 }
 
 function planOf(name: string, asked: z.infer<typeof input>): Plan {
-  const { old_string = "", new_string, new_source, content, edits = [], command } = asked;
+  const { old_string = "", new_string, new_source, content, edits = [] } = asked;
   const pairs =
     name === "Edit"
       ? [{ old_string, new_string: new_string ?? old_string }]
@@ -118,7 +118,6 @@ function planOf(name: string, asked: z.infer<typeof input>): Plan {
   return {
     lines: pairs.reduce((sum, one) => sum + linesAdded(one.old_string, one.new_string), 0),
     path: asked.file_path ?? asked.notebook_path ?? "",
-    commit: name === "Bash" && command !== undefined && isCommit(command),
   };
 }
 
@@ -133,7 +132,7 @@ export class ClaudeReader {
   /** The highest usage seen per message, since every block repeats it. */
   readonly #spent = new Map<string, Tokens>();
   readonly #tools = new Set<string>();
-  /** Edits and commits still waiting to hear whether they worked. */
+  /** Edits still waiting to hear whether they worked. */
   readonly #pending = new Map<string, Plan>();
   readonly #copies = new Set<string>();
   readonly #queued = new Set<string>();
@@ -210,8 +209,9 @@ export class ClaudeReader {
         if (this.#tools.has(block.id)) continue;
         this.#tools.add(block.id);
         session.tool(block.name);
+        session.starts(ms, activityFor(toolFor(block.name), block.input?.command));
         const plan = planOf(block.name, block.input ?? {});
-        if (plan.lines > 0 || plan.commit) this.#pending.set(block.id, plan);
+        if (plan.lines > 0) this.#pending.set(block.id, plan);
       }
     }
     if (!message.usage || !message.id || !message.model || message.model === "<synthetic>") return;
@@ -242,22 +242,23 @@ export class ClaudeReader {
     });
   }
 
-  #settle(session: Session, entry: Row): void {
+  #settle(session: Session, ms: number, entry: Row): void {
     if (typeof entry.message.content === "string") return;
     for (const { tool_use_id: id, is_error: failed } of entry.message.content) {
-      const plan = id === undefined ? undefined : this.#pending.get(id);
-      if (id === undefined || !plan) continue;
+      if (id === undefined) continue;
+      session.ends(ms);
+      const plan = this.#pending.get(id);
+      if (!plan) continue;
       this.#pending.delete(id);
       if (failed) continue;
       // The patch is exact, where a rewritten file would count every line again.
       const patch = entry.toolUseResult?.structuredPatch.flatMap((hunk) => hunk.lines) ?? [];
       session.wrote(patch.length > 0 ? plusLines(patch.join("\n")) : plan.lines, plan.path);
-      if (plan.commit) session.committed();
     }
   }
 
   #ask(session: Session, ms: number, entry: Row): void {
-    this.#settle(session, entry);
+    this.#settle(session, ms, entry);
     if (entry.isSidechain || entry.isMeta || entry.isCompactSummary) return;
     if (entry.promptSource === "system") return;
     const text = promptText(entry);

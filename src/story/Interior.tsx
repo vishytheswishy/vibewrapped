@@ -50,7 +50,9 @@ export function Interior({
   }, [stopped, reduced]);
   useEffect(() => {
     if (!next) return;
-    const files = compose(story, next, view).art.map((p) => p.file);
+    const { art, mark } = compose(story, next, view);
+    const files = art.map((p) => p.file);
+    if (mark) files.push(mark.file);
     const still = files[0];
     if (still && still in sheets && !reduced) files.push(`${still}-motion`);
     for (const file of new Set(files)) {
@@ -58,7 +60,7 @@ export function Interior({
       img.src = `/art/${file}.png`;
     }
   }, [next, story, view, reduced]);
-  const { art, text, copy, cx, y } = compose(story, scene, view, actions);
+  const { art, text, copy, cx, y, mark } = compose(story, scene, view, actions);
   const still = art[0];
   const [ox = 0, oy = 0, sw = 0, sh = 0] = sheets[still?.file as keyof typeof sheets] ?? [];
   return (
@@ -100,7 +102,7 @@ export function Interior({
             top: y * cell,
             width: w * cell,
             height: h * cell,
-            backgroundImage: effect === "steam" ? undefined : `url(/art/${file}.png)`,
+            backgroundImage: `url(/art/${file}.png)`,
             backgroundPosition: `${-sx * cell}px ${-sy * cell}px`,
             backgroundSize: `${sw * cell}px ${sh * cell}px`,
             animationDelay: `${delay}s`,
@@ -109,7 +111,22 @@ export function Interior({
           {label && <span className="sr">{label}</span>}
         </div>
       ))}
-      {text.map(({ value, size, bold, angle, x, y, delay, color, width, align }) => (
+      {mark && (
+        <div
+          className="land"
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            left: mark.x * cell,
+            top: mark.y * cell,
+            width: mark.side * cell,
+            height: mark.side * cell,
+            background: `center / contain no-repeat url(/art/${mark.file}.png)`,
+            animationDelay: "0.52s",
+          }}
+        />
+      )}
+      {text.map(({ value, size, bold, angle, x, y, delay, color, width, align, login }) => (
         <p
           key={`${x}-${y}-${value}`}
           className={`caption ${bold ? "display" : ""} ${delay ? "land" : ""}`}
@@ -124,7 +141,13 @@ export function Interior({
             animationDelay: `${delay}s`,
           }}
         >
-          {value}
+          {login ? (
+            <a href={`https://github.com/${login}`} target="_blank" rel="noreferrer">
+              {value}
+            </a>
+          ) : (
+            value
+          )}
         </p>
       ))}
       {scene === "notes" && (
@@ -137,15 +160,39 @@ export function Interior({
             height: (wide ? 195 : 119) * cell,
           }}
         >
-          {story.notes?.map(({ kind, title, evidence, advice }, i) => (
-            <article key={title} className="land" style={{ animationDelay: `${0.4 + i * 0.14}s` }}>
+          {story.notes?.slice(0, 3).map(({ kind, title, evidence, advice }, i) => {
+            const heading = (
               <h2>
                 <span className={kind}>{kind}</span> {title}
               </h2>
-              <p>{evidence}</p>
-              {advice && <p>{advice}</p>}
-            </article>
-          ))}
+            );
+            return (
+              <article
+                key={title}
+                className="land"
+                style={{ animationDelay: `${0.4 + i * 0.14}s` }}
+              >
+                {!wide && cell === 2 ? (
+                  <details>
+                    <summary>{heading}</summary>
+                    <p>{evidence}</p>
+                    {advice && <p>{advice}</p>}
+                  </details>
+                ) : (
+                  <>
+                    {heading}
+                    <p>{evidence}</p>
+                    {advice && (
+                      <details>
+                        <summary>Advice</summary>
+                        <p>{advice}</p>
+                      </details>
+                    )}
+                  </>
+                )}
+              </article>
+            );
+          })}
         </div>
       )}
     </section>

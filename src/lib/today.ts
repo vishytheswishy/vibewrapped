@@ -9,7 +9,8 @@ export const TODAY_TO = "2026-12-27";
  *
  * The same rules as the legends: lines added on default branches of public GitHub
  * repositories, without merges or commits over 2,000 lines. `language` is where most of
- * those lines went, going by file extension. `scripts/today.ts` measures it again.
+ * those lines went, going by file extension. `scripts/today.ts` measures it again,
+ * and `scripts/contributions.ts` measures `contributions`.
  */
 export const TODAY: readonly {
   name: string;
@@ -18,6 +19,8 @@ export const TODAY: readonly {
   language: Language;
   lines: number;
   commits: number;
+  /** The total on their GitHub profile. Private work counts if they chose to show it. */
+  contributions: number;
 }[] = [
   {
     name: "Peter Steinberger",
@@ -26,6 +29,7 @@ export const TODAY: readonly {
     language: "TypeScript",
     lines: 16_266_194,
     commits: 88_816,
+    contributions: 839_760,
   },
   {
     name: "Jesse Vincent",
@@ -34,6 +38,7 @@ export const TODAY: readonly {
     language: "Go",
     lines: 5_114_802,
     commits: 26_892,
+    contributions: 72_083,
   },
   {
     name: "Garry Tan",
@@ -42,6 +47,7 @@ export const TODAY: readonly {
     language: "TypeScript",
     lines: 4_379_336,
     commits: 21_463,
+    contributions: 49_085,
   },
   {
     name: "Theo Browne",
@@ -50,6 +56,7 @@ export const TODAY: readonly {
     language: "Rust",
     lines: 2_759_910,
     commits: 14_767,
+    contributions: 87_602,
   },
   {
     name: "Charlie Marsh",
@@ -58,6 +65,7 @@ export const TODAY: readonly {
     language: "Rust",
     lines: 2_010_185,
     commits: 13_189,
+    contributions: 40_462,
   },
   {
     name: "Armin Ronacher",
@@ -66,6 +74,7 @@ export const TODAY: readonly {
     language: "Rust",
     lines: 1_866_176,
     commits: 9_837,
+    contributions: 15_967,
   },
   {
     name: "Mario Zechner",
@@ -74,6 +83,7 @@ export const TODAY: readonly {
     language: "TypeScript",
     lines: 1_567_652,
     commits: 9_355,
+    contributions: 11_209,
   },
   {
     name: "David Heinemeier Hansson",
@@ -82,6 +92,7 @@ export const TODAY: readonly {
     language: "Shell",
     lines: 797_929,
     commits: 8_551,
+    contributions: 22_632,
   },
   {
     name: "Dax Raad",
@@ -90,6 +101,7 @@ export const TODAY: readonly {
     language: "Rust",
     lines: 709_034,
     commits: 4_287,
+    contributions: 12_976,
   },
   {
     name: "Simon Willison",
@@ -98,6 +110,7 @@ export const TODAY: readonly {
     language: "Python",
     lines: 621_362,
     commits: 4_335,
+    contributions: 14_056,
   },
   {
     name: "Steve Yegge",
@@ -106,6 +119,7 @@ export const TODAY: readonly {
     language: "Go",
     lines: 582_099,
     commits: 4_243,
+    contributions: 6_476,
   },
   {
     name: "Anthony Fu",
@@ -114,6 +128,7 @@ export const TODAY: readonly {
     language: "TypeScript",
     lines: 476_149,
     commits: 2_296,
+    contributions: 4_673,
   },
   {
     name: "Mitchell Hashimoto",
@@ -122,6 +137,7 @@ export const TODAY: readonly {
     language: "Zig",
     lines: 308_596,
     commits: 2_074,
+    contributions: 10_653,
   },
   {
     name: "Andrej Karpathy",
@@ -130,47 +146,47 @@ export const TODAY: readonly {
     language: "Python",
     lines: 15_052,
     commits: 204,
+    contributions: 362,
   },
 ];
 
-const TODAY_DAYS = (Date.parse(TODAY_TO) - Date.parse(TODAY_FROM)) / 86_400_000 + 1;
-
-interface Pace {
-  /** Where most of their code went. Nobody's is null unless it was all prose and data. */
-  language: Language | null;
-  /** Lines added and commits made in an average day, days off included. */
-  lines: number;
-  commits: number;
-}
+export const TODAY_DAYS = (Date.parse(TODAY_TO) - Date.parse(TODAY_FROM)) / 86_400_000 + 1;
+/** With fewer than this, someone's work isn't on GitHub, so their lines say more. */
+const FEWEST_CONTRIBUTIONS = 100;
 
 export interface Today {
-  you: Pace;
-  /** The days your average covers. */
+  /** GitHub contributions this year, or lines added in an average day without them. */
+  measure: "contributions" | "lines";
+  you: { value: number; language: Language | null };
+  /** The days your lines cover. */
   days: number;
-  /** Everyone measured, most lines a day first. */
-  field: (Pace & { name: string; login: string; known: string })[];
+  /** Everyone measured, highest first. */
+  field: { name: string; login: string; known: string; language: Language; value: number }[];
   beaten: number;
 }
 
 export function comparedToday(
-  written: { lines: number; commits: number; languages: Partial<Record<Language, number>> },
+  written: { lines: number; languages: Partial<Record<Language, number>> },
   span: number,
+  contributions: number | null,
 ): Today | null {
-  if (written.lines === 0) return null;
+  const github = contributions !== null && contributions >= FEWEST_CONTRIBUTIONS;
+  if (!github && written.lines === 0) return null;
   const days = Math.max(FEWEST_DAYS, span);
   const [top] = Object.entries(written.languages).toSorted((a, b) => b[1] - a[1]);
-  const you = {
-    language: (top?.[0] as Language | undefined) ?? null,
-    lines: written.lines / days,
-    commits: written.commits / days,
+  const value = github ? contributions : written.lines / days;
+  const field = TODAY.map((one) => ({
+    name: one.name,
+    login: one.login,
+    known: one.known,
+    language: one.language,
+    value: github ? one.contributions : one.lines / TODAY_DAYS,
+  })).toSorted((a, b) => b.value - a.value);
+  return {
+    measure: github ? "contributions" : "lines",
+    you: { value, language: (top?.[0] as Language | undefined) ?? null },
+    days,
+    field,
+    beaten: field.filter((one) => one.value < value).length,
   };
-  const field = TODAY.map(({ name, login, known, language, lines, commits }) => ({
-    name,
-    login,
-    known,
-    language,
-    lines: lines / TODAY_DAYS,
-    commits: commits / TODAY_DAYS,
-  }));
-  return { you, days, field, beaten: field.filter((one) => one.lines < you.lines).length };
 }

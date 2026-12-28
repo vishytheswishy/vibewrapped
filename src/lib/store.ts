@@ -1,12 +1,13 @@
 import { randomBytes } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema.ts";
+import type { Language } from "./languages.ts";
 import { onlyScenes, type SceneId, type Story, tellStory } from "./story.ts";
 import type { Upload } from "./wire.ts";
 
 type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
-const { sample, share, survey, user } = schema;
+const { account, leader, sample, share, survey, user } = schema;
 
 /** Enough for a very heavy year, and a ceiling on what one account can store. */
 const MOST_SESSIONS = 25_000;
@@ -44,13 +45,22 @@ export async function saveUpload(db: Db, userId: string, body: Upload): Promise<
     const stored = await tx.$count(sample, eq(sample.userId, userId));
     if (stored > MOST_SESSIONS) throw new TooManySessions();
   });
+  if (await isLeader(db, userId, year)) await joinLeaders(db, userId, year);
 }
+
+const githubOf = (userId: typeof user.id) =>
+  and(eq(account.userId, userId), eq(account.providerId, "github"));
 
 export async function storyOf(db: Db, userId: string, year: number): Promise<Story | null> {
   const [about] = await db
-    .select({ name: user.name, timeZone: survey.timeZone })
+    .select({
+      name: user.name,
+      timeZone: survey.timeZone,
+      contributions: account.contributions,
+    })
     .from(survey)
     .innerJoin(user, eq(user.id, survey.userId))
+    .leftJoin(account, githubOf(user.id))
     .where(and(eq(survey.userId, userId), eq(survey.year, year)));
   if (!about) return null;
   const rows = await db
@@ -66,6 +76,7 @@ export async function storyOf(db: Db, userId: string, year: number): Promise<Sto
 export async function removeUploads(db: Db, userId: string): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.delete(share).where(eq(share.userId, userId));
+    await tx.delete(leader).where(eq(leader.userId, userId));
     await tx.delete(sample).where(eq(sample.userId, userId));
     await tx.delete(survey).where(eq(survey.userId, userId));
   });
@@ -105,4 +116,55 @@ export async function sharedStory(db: Db, slug: string): Promise<Story | null> {
   if (!link) return null;
   const story = await storyOf(db, link.userId, link.year);
   return story && onlyScenes(story, link.scenes);
+}
+
+export interface Leader {
+  name: string;
+  /** Their GitHub username, when they've connected it. */
+  login: string | null;
+  percent: number;
+  kind: string;
+  lines: number;
+  language: Language | null;
+}
+
+const MOST_LEADERS = 100;
+
+/** The most cooked of the people who asked to be here. Nobody else is ever listed. */
+export async function leaders(db: Db, year: number): Promise<Leader[]> {
+  return db
+    .select({
+      name: user.name,
+      login: account.login,
+      percent: leader.percent,
+      kind: leader.kind,
+      lines: leader.lines,
+      language: leader.language,
+    })
+    .from(leader)
+    .innerJoin(user, eq(user.id, leader.userId))
+    .leftJoin(account, githubOf(user.id))
+    .where(eq(leader.year, year))
+    .orderBy(desc(leader.percent))
+    .limit(MOST_LEADERS);
+}
+
+export async function isLeader(db: Db, userId: string, year: number): Promise<boolean> {
+  return (await db.$count(leader, and(eq(leader.userId, userId), eq(leader.year, year)))) > 0;
+}
+
+/** Adds someone, or brings their row up to date. It ranks code, so it takes people who write it. */
+export async function joinLeaders(db: Db, userId: string, year: number): Promise<void> {
+  const cooked = (await storyOf(db, userId, year))?.cooked;
+  if (cooked?.basis !== "lines") return;
+  const { percent, kind, language } = cooked;
+  const row = { percent, kind, language, lines: Math.round(cooked.lines) };
+  await db
+    .insert(leader)
+    .values({ userId, year, ...row })
+    .onConflictDoUpdate({ target: [leader.userId, leader.year], set: row });
+}
+
+export async function leaveLeaders(db: Db, userId: string, year: number): Promise<void> {
+  await db.delete(leader).where(and(eq(leader.userId, userId), eq(leader.year, year)));
 }

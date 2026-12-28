@@ -4,7 +4,7 @@
   --bg: #fffdf6;
   --mono: var(--font-geist-pixel-square);
   --text: var(--font-geist-pixel-square);
-  --title: "Pixelify Sans", sans-serif;
+  --title: var(--font-pantry-square), var(--text);
   font-family: var(--text);
 }
 .kitchen .stage {
@@ -25,23 +25,49 @@
 .kitchen .hud {
   gap: 8px;
 }
+.byline {
+  display: flex;
+  margin-left: auto;
+  min-width: 0;
+  max-width: 50%;
+  align-items: center;
+  gap: 14px;
+}
+.kitchen .hud .credit {
+  min-height: 0;
+  border-radius: 0;
+}
+@media (max-width: 720px) {
+  .byline {
+    flex-direction: column;
+    align-items: end;
+    gap: 0;
+  }
+  .kitchen .hud .credit {
+    padding: 3px 4px;
+    order: -1;
+  }
+  .kitchen .end-actions .button {
+    padding-inline: 7px;
+  }
+}
 .kitchen .logo {
   font: 700 clamp(22px, 2.6vw, 40px) / 1 var(--title);
-  letter-spacing: -0.07em;
+  letter-spacing: -0.035em;
   transform: none;
 }
 .kitchen .year,
 .kitchen .tag,
 .kitchen .count {
-  font: 500 clamp(14px, 1.25vw, 20px) / 1 var(--text);
+  font: 500 clamp(15px, 1.25vw, 20px) / 1 var(--text);
   text-transform: none;
   opacity: 1;
   letter-spacing: -0.02em;
 }
 .kitchen .tag {
-  padding: 6px 9px;
+  padding: 3px 5px;
   background: var(--bg);
-  max-width: 30%;
+  max-width: 100%;
 }
 .kitchen .hud :is(button, a:not(.logo)),
 .kitchen .stage nav button,
@@ -49,7 +75,7 @@
   border: 0;
   border-radius: 0;
   backdrop-filter: none;
-  font: 500 clamp(14px, 1.25vw, 19px) / 1 var(--text);
+  font: 500 clamp(15px, 1.25vw, 19px) / 1 var(--text);
   color: var(--fg);
   background: var(--bg);
 }
@@ -86,30 +112,6 @@
 .kitchen .stage:has(.end-actions)::before {
   display: none;
 }
-.tall {
-  --plume0: url(/art/steam-tall-0.png);
-  --plume1: url(/art/steam-tall-1.png);
-  --plume2: url(/art/steam-tall-2.png);
-}
-.wide {
-  --plume0: url(/art/steam-wide-0.png);
-  --plume1: url(/art/steam-wide-1.png);
-  --plume2: url(/art/steam-wide-2.png);
-}
-.steam {
-  background-image: var(--plume0);
-  animation: vapour 1.55s steps(1) infinite;
-}
-@keyframes vapour {
-  33% {
-    background-image: var(--plume1);
-    translate: 0 calc(-1 * var(--cell));
-  }
-  66% {
-    background-image: var(--plume2);
-    translate: 0 calc(-2 * var(--cell));
-  }
-}
 @keyframes attach {
   from {
     visibility: hidden;
@@ -139,19 +141,18 @@
   .kitchen .stage nav .again {
     padding-inline: 7px;
   }
-  .kitchen .end-actions .button {
-    padding-inline: 12px;
-  }
 }
 .kitchen .interior {
   mask-size: calc(var(--cell) * 4) calc(var(--cell) * 4);
   animation: dissolve 0.32s steps(1);
 }
-.kitchen .stage:has(.wide) .end-actions {
-  bottom: var(--base);
-  left: auto;
-  transform: none;
-  right: calc(var(--mx) + clamp(114px, 10vw, 173px));
+@media (min-width: 1120px) {
+  .kitchen .stage:has(.wide) .end-actions {
+    bottom: var(--base);
+    left: auto;
+    transform: none;
+    right: calc(var(--mx) + clamp(114px, 10vw, 173px));
+  }
 }
 .still,
 .caption,
@@ -170,7 +171,7 @@
 }
 .display {
   font: 700 1em / 1.04 var(--title);
-  letter-spacing: -0.037em;
+  letter-spacing: -0.018em;
 }
 .land {
   animation: attach 0.2s steps(4) backwards;
@@ -178,6 +179,10 @@
 .kitchen .interior.finished,
 .finished .land {
   animation: none;
+}
+.caption a {
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
 }
 .kitchen .stage dialog a:not(.button) {
   text-decoration: underline;
@@ -190,7 +195,7 @@
   color: #fffdf6;
 }
 .kitchen .tag:empty {
-  visibility: hidden;
+  display: none;
 }
 .kitchen .stage dialog {
   padding: clamp(20px, 4vw, 36px);
@@ -209,17 +214,13 @@
 }
 .interior .changes h2 {
   font: 700 1.34em / 1.1 var(--title);
-  letter-spacing: -0.04em;
+  letter-spacing: -0.02em;
   margin-bottom: 0.3em;
 }
 .changes article + article {
   border-top: 2px dotted #bcb2b6;
-  padding-top: 0.8em;
-  margin-top: 0.8em;
-}
-.changes p + p {
-  margin-top: 0.3em;
-  color: #863415;
+  padding-top: 0.48em;
+  margin-top: 0.48em;
 }
 .interior .changes h2 span {
   display: inline-block;
@@ -227,17 +228,17 @@
   background: #ffd6de;
   font: 400 0.75em var(--text);
 }
-.changes .buff {
+.interior .changes .buff {
   background: #d2eec7;
 }
 @media (max-width: 360px) {
   .kitchen .count {
     gap: 4px;
     padding-inline: 4px;
-    font-size: 14px;
+    font-size: 15px;
   }
   .kitchen .hud .share-trigger {
-    padding: 0 6px;
+    padding: 0 4px;
   }
   .kitchen .stage nav .again {
     gap: 2px;
@@ -312,4 +313,76 @@
 }
 #night .caption {
   isolation: isolate;
+}
+.changes summary {
+  color: #863415;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.changes details {
+  margin-top: 0.19em;
+}
+.changes details p {
+  margin-block: 5px;
+}
+.interior .changes summary h2 {
+  display: inline;
+  color: var(--fg);
+}
+
+/* Keep the wordmark legible where the top of the window crosses the header. */
+.kitchen[data-scene="night"]:has(.wide) .hud :is(.logo, .year) {
+  background: var(--bg);
+  box-shadow: 0 0 0 4px var(--bg);
+}
+@media (max-width: 740px) {
+  .kitchen .hud .credits {
+    flex-direction: column-reverse;
+    align-items: end;
+    gap: 1px;
+  }
+  .kitchen .hud:has(.credits a + a) .tag {
+    position: absolute;
+    top: 23px;
+    left: 0;
+    max-width: 38%;
+  }
+  .kitchen .hud:has(.credits a + a):has(.tag:not(:empty)) .logo {
+    align-self: flex-start;
+  }
+}
+@media (max-width: 450px) {
+  .kitchen .hud:has(.share-trigger) .byline {
+    position: absolute;
+    left: 0;
+    top: 24px;
+    max-width: none;
+  }
+  .kitchen .hud:has(.share-trigger) .logo {
+    margin-right: auto;
+    align-self: flex-start;
+  }
+  .kitchen .hud .share-trigger {
+    padding: 0 6px;
+  }
+}
+@media (max-width: 370px) {
+  .kitchen .stage {
+    --mx: 7px;
+  }
+  .kitchen .hud {
+    gap: 2px;
+  }
+  .kitchen .logo {
+    font-size: 17px;
+  }
+  .kitchen .hud:has(.share-trigger) .byline {
+    top: 18px;
+  }
+  .kitchen .stage nav .again svg {
+    display: none;
+  }
+  .kitchen .count {
+    white-space: nowrap;
+  }
 }

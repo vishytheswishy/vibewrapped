@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { PGlite } from "@electric-sql/pglite";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
@@ -7,6 +7,10 @@ import * as schema from "../src/db/schema.ts";
 import { demoSamples } from "../src/lib/demo.ts";
 import {
   closeShare,
+  isLeader,
+  joinLeaders,
+  leaders,
+  leaveLeaders,
   openShare,
   removeUploads,
   saveUpload,
@@ -77,7 +81,56 @@ test("a link shows only its picked scenes, and stops working for good when turne
 test("deleting an account deletes everything it owned", async () => {
   await saveUpload(db, "ann", body(first));
   await openShare(db, "ann", 2026, ["time"]);
+  await db
+    .insert(schema.leader)
+    .values({ userId: "ann", year: 2026, percent: 1, kind: "Megacook", lines: 1 });
   await db.delete(schema.user).where(eq(schema.user.id, "ann"));
-  for (const table of [schema.sample, schema.survey, schema.share])
+  for (const table of [schema.sample, schema.survey, schema.share, schema.leader])
     expect(await db.$count(table)).toBe(0);
+});
+
+describe("the leaderboard", () => {
+  const coder = (lines: number): SessionSample => ({
+    ...first,
+    written: { lines, languages: { Rust: lines } },
+  });
+  test("shows only people who asked to be on it, most cooked first", async () => {
+    await saveUpload(db, "ann", body(coder(9_000)));
+    await saveUpload(db, "bob", body(coder(9_000)));
+    expect(await leaders(db, 2026)).toEqual([]);
+    await joinLeaders(db, "ann", 2026);
+    await db.insert(schema.account).values({
+      id: "a",
+      accountId: "1",
+      providerId: "github",
+      userId: "ann",
+      login: "ann-gh",
+      contributions: 5_000,
+    });
+    expect(await leaders(db, 2026)).toMatchObject([
+      { name: "Ann", login: "ann-gh", language: "Rust", lines: 300 },
+    ]);
+    await saveUpload(db, "bob", body({ ...coder(18_000), end: first.end + 60 }));
+    await joinLeaders(db, "bob", 2026);
+    expect((await leaders(db, 2026)).map((one) => one.name)).toEqual(["Bob", "Ann"]);
+    expect((await storyOf(db, "ann", 2026))?.today?.you.value).toBe(5_000);
+  });
+
+  test("follows new uploads, and forgets people who leave or remove their numbers", async () => {
+    await saveUpload(db, "ann", body(coder(3_000)));
+    await joinLeaders(db, "ann", 2026);
+    await saveUpload(db, "ann", body({ ...coder(6_000), end: first.end + 60 }));
+    expect((await leaders(db, 2026))[0]?.lines).toBe(200);
+    await leaveLeaders(db, "ann", 2026);
+    expect(await isLeader(db, "ann", 2026)).toBe(false);
+    await joinLeaders(db, "ann", 2026);
+    await removeUploads(db, "ann");
+    expect(await leaders(db, 2026)).toEqual([]);
+  });
+
+  test("doesn't rank someone who writes no code", async () => {
+    await saveUpload(db, "ann", body(coder(0)));
+    await joinLeaders(db, "ann", 2026);
+    expect(await leaders(db, 2026)).toEqual([]);
+  });
 });

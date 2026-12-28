@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { type Log, read as readLogs } from "../collector/read.ts";
-import { isCommit, linesAdded } from "../collector/survey.ts";
+import { linesAdded } from "../collector/survey.ts";
+import { activityFor } from "../src/lib/activities.ts";
 import { upload } from "../src/lib/wire.ts";
 import { claude, codexMeta, codexRow, codexTokens, logs, use, uuid } from "./logs.ts";
 
@@ -84,13 +85,7 @@ describe("Claude Code", () => {
       }),
     );
     expect(sessions[0]?.prompts).toHaveLength(2);
-    expect(sessions[0]?.habits).toEqual({
-      please: 1,
-      thanks: 1,
-      shouting: 1,
-      interruptions: 1,
-      planned: 1,
-    });
+    expect(sessions[0]?.habits).toEqual({ interruptions: 1, planned: 1 });
   });
 
   test("counts only listed words, and none from code, paths or pasted text", async () => {
@@ -140,7 +135,7 @@ describe("Claude Code", () => {
       }),
     );
     expect(sessions[0]?.prompts).toHaveLength(3);
-    expect(sessions[0]?.habits.please).toBe(1);
+    expect(sessions[0]?.spoken.words.please).toBe(1);
   });
 
   test("leaves out messages other agents sent, and files their sessions as helpers", async () => {
@@ -163,7 +158,7 @@ describe("Claude Code", () => {
       ["session", 2],
       ["subagent", 0],
     ]);
-    expect(sessions[0]?.habits).toMatchObject({ please: 0, thanks: 0 });
+    expect(sessions[0]?.spoken.words).toEqual({ update: 1, pull: 1 });
   });
 
   test("files a subagent's rows as a subagent, not a session", async () => {
@@ -184,7 +179,7 @@ describe("Claude Code", () => {
     ]);
   });
 
-  test("counts lines and commits only from work that succeeded", async () => {
+  test("counts lines only from work that succeeded", async () => {
     const one = claude(1);
     const patch = [{ lines: [" same", "-old", "+new", "+newer"] }];
     const { sessions } = await read(
@@ -208,16 +203,11 @@ describe("Claude Code", () => {
           one.result(T(5), "bad", { toolUseResult: "Error: no match" }, true),
           one.answer(T(6), "m4", 1, use("big", "Write", { content: "z\n".repeat(2001) })),
           one.result(T(7), "big"),
-          one.answer(T(8), "m5", 1, use("c", "Bash", { command: "git add -A && git commit -m x" })),
-          one.result(T(9), "c"),
-          one.answer(T(10), "m6", 1, use("c2", "Bash", { command: "git commit -m y" })),
-          one.result(T(11), "c2", {}, true),
         ],
       }),
     );
     expect(sessions[0]?.written).toEqual({
       lines: 5,
-      commits: 1,
       languages: { Python: 3, TypeScript: 2 },
     });
   });
@@ -328,8 +318,6 @@ describe("Codex", () => {
           "/work/b.ts": { type: "add", content: "one\ntwo\nthree\n" },
         },
       });
-    const command = (exit_code: number) =>
-      item({ type: "CommandExecution", exit_code, command: ["zsh", "-lc", "git commit -qm hi"] });
     const { sessions } = await read(
       await logs({
         "codex/sessions/rollout-a.jsonl": [
@@ -337,14 +325,11 @@ describe("Codex", () => {
           codexRow("token_usage_record", T(1), { response_id: "r1", usage: codexTokens(4) }),
           patch("completed"),
           patch("failed"),
-          command(0),
-          command(1),
         ],
       }),
     );
     expect(sessions[0]?.written).toEqual({
       lines: 5,
-      commits: 1,
       languages: { TypeScript: 5 },
     });
   });
@@ -371,26 +356,62 @@ test("reads languages from an older Codex patch, one file at a time", async () =
       ],
     }),
   );
-  expect(sessions[0]?.written).toEqual({ lines: 3, commits: 0, languages: { Rust: 2 } });
+  expect(sessions[0]?.written).toEqual({ lines: 3, languages: { Rust: 2 } });
 });
 
-test("tells new lines from moved ones, and commits from talk about them", () => {
+test("tells new lines from moved ones", () => {
   expect(linesAdded("a\nb", "b\na\nc")).toBe(1);
   expect(linesAdded("a\na", "a\na\na")).toBe(1);
-  const real = [
-    "git commit -m x",
-    "cd a && git -C b commit",
-    "git -c user.name='A B' -c user.email=a@b.c commit -qF - <<'EOF'\nsay git\nEOF",
-  ];
-  expect(real.filter((command) => !isCommit(command))).toEqual([]);
-  const talk = [
-    "git commit --amend",
-    "git log; echo commit",
-    "git log commit",
-    'rg "git commit" src',
-    "cat > notes.md <<'EOF'\nrun git commit after\nEOF",
-  ];
-  expect(talk.filter(isCommit)).toEqual([]);
+});
+
+test("tells what a command is for, going by what runs and not by what it says", () => {
+  for (const [command, activity] of [
+    ["cd a && git -C b commit -m x", "Shipping"],
+    ["git commit -qF - <<'EOF'\nran the tests\nEOF", "Shipping"],
+    ["cat > a.ts <<'EOF'\ngit push\nEOF", "Coding"],
+    ["sed -i '' 's/a/b/' a.ts", "Coding"],
+    ["uv run --project api pytest -n auto 2>&1 | tail -5", "Testing"],
+    ["cd web && bun run typecheck", "Testing"],
+    ["curl -s https://example.com", "Research"],
+    ['rg "git push" src 2>/dev/null', "Reading"],
+    ["git log --oneline | head", "Reading"],
+    ["./start.sh", "Running things"],
+  ] as const)
+    expect([command, activityFor("Shell", command)]).toEqual([command, activity]);
+});
+
+test("times each activity, and leaves out long pauses", async () => {
+  const one = claude(1);
+  const { sessions } = await read(
+    await logs({
+      [`claude/projects/a/${uuid(1)}.jsonl`]: [
+        one.ask(T(0), "go"),
+        // A minute to write the search, and two more to hear back.
+        one.answer(T(1), "m1", 5, use("t1", "WebSearch")),
+        one.result(T(3), "t1"),
+        // Working out the next step is part of it. The answer at the end is just talk.
+        one.answer(T(3, 30), "m3", 5),
+        one.answer(T(4), "m4", 5, use("t2", "Bash", { command: "bun test" })),
+        one.result(T(5), "t2"),
+        one.answer(T(6), "m5", 5),
+        // Nobody was here for the next half hour, and then it talked for a minute.
+        one.ask(T(33), "still there?"),
+        one.answer(T(34), "m2", 5),
+      ],
+      "codex/sessions/rollout-a.jsonl": [
+        codexMeta(2),
+        codexRow("event_msg", T(1), {
+          type: "item_completed",
+          item: { type: "UserMessage", content: [{ type: "text", text: "go" }] },
+        }),
+        codexRow("event_msg", T(3), {
+          type: "item_completed",
+          item: { type: "FileChange", status: "completed", changes: {} },
+        }),
+      ],
+    }),
+  );
+  expect(sessions.map((s) => s.spent)).toEqual([{ Research: 180, Testing: 120 }, { Coding: 120 }]);
 });
 
 test("splits usage by the computer's own calendar day", async () => {

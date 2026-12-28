@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { type Story as Data, SCENE_NAMES, scenesIn } from "../lib/story.ts";
-import { Logo } from "../ui/Logo.tsx";
+import { Credit, Logo } from "../ui/Logo.tsx";
 import { ShareRow, type Sharing } from "../ui/Share.tsx";
 import { Interior } from "./Interior.tsx";
 
@@ -68,9 +68,9 @@ export function Story({
   const manual = scene === "notes" || last || reduced;
   const stopped = paused || hidden || held || reading;
   const duration =
-    scene === "legends"
-      ? 14500
-      : scene === "main" || scene === "tools" || scene === "time" || scene === "books"
+    scene === "today"
+      ? 12500
+      : scene === "main" || scene === "spent" || scene === "time" || scene === "books"
         ? 10500
         : 8200;
   function move(by: number) {
@@ -128,7 +128,6 @@ export function Story({
   if (!scene)
     return (
       <main className="page">
-        <Logo />
         <p>No cards to play.</p>
       </main>
     );
@@ -158,7 +157,7 @@ export function Story({
     }
   }
   const fine = wordsFor(scene, story).fine;
-  const detail = scene === "legends" ? story.legends : scene === "today" ? story.today : null;
+  const detail = scene === "today" ? story.today : null;
   const score = scene === "cooked" ? story.cooked : null;
 
   const vars = {
@@ -186,9 +185,12 @@ export function Story({
         </div>
         <header className="hud">
           <Logo />
-          <span className="year">{story.year}</span>
-          <span className="micro tag">{label}</span>
-          {sharing && (
+          {scene !== "intro" && <span className="year">{story.year}</span>}
+          <div className="byline">
+            <span className="micro tag">{label}</span>
+            <Credit source={last} />
+          </div>
+          {sharing && !last && (
             <button
               type="button"
               className="share-trigger"
@@ -230,13 +232,16 @@ export function Story({
             story={story}
             stopped={paused || held || reading}
             next={scenes[index + 1]}
-            actions={last && !!(actions || sharing)}
+            actions={last}
             reduced={reduced}
           />
         </div>
-        {last && (actions || sharing) && (
+        {last && (
           <div className="end-actions">
             {actions}
+            <a className="button quiet" href="/leaderboard">
+              Leaderboard
+            </a>
             {sharing && (
               <>
                 <a className="button" href={`/api/poster?card=${scene}`} download>
@@ -321,26 +326,23 @@ export function Story({
           {detail && (
             <>
               <p>
-                {scene === "legends"
-                  ? "We exclude merges and additions over 2,000 lines. The chart shows a selection from the full field below."
-                  : "The chart uses a square root scale so smaller daily counts stay visible."}
+                The chart uses a logarithmic scale (log of the count plus one) so smaller counts
+                stay visible.
               </p>
               <dl>
-                {[...detail.field]
-                  .sort((a, b) => b.lines - a.lines)
-                  .map((v) => (
-                    <div key={v.name}>
-                      <dt>
-                        <a href={`https://github.com/${v.login}`} target="_blank" rel="noreferrer">
-                          {v.name}
-                        </a>
-                        {"language" in v && v.language && <> · {v.language}</>}
-                      </dt>
-                      <dd>
-                        {n(v.lines)} {scene === "today" ? "lines/day" : "lines"}
-                      </dd>
-                    </div>
-                  ))}
+                {detail.field.map((v) => (
+                  <div key={v.name}>
+                    <dt>
+                      <a href={`https://github.com/${v.login}`} target="_blank" rel="noreferrer">
+                        {v.name}
+                      </a>
+                      {v.language && <> · {v.language}</>}
+                    </dt>
+                    <dd>
+                      {n(v.value)} {detail.measure === "lines" ? "lines/day" : ""}
+                    </dd>
+                  </div>
+                ))}
               </dl>
             </>
           )}

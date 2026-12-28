@@ -1,0 +1,54 @@
+import type { Metadata } from "next";
+import { connection } from "next/server";
+import { db } from "../../db/index.ts";
+import { YEAR } from "../../lib/site.ts";
+import { leaders } from "../../lib/store.ts";
+import { n } from "../../story/words.ts";
+
+export const metadata: Metadata = {
+  title: "Leaderboard",
+  description: "The most cooked people on the internet, ranked by the code their agents wrote.",
+};
+
+export default async function LeaderboardPage() {
+  await connection();
+  const board = await leaders(db, YEAR);
+  return (
+    <main className="page board">
+      <h1>Most cooked of {YEAR}</h1>
+      <p>Ranked by code. A famous engineer in the year before Opus 4.5 is 100%.</p>
+      <p>
+        <a className="button" href="/me">
+          Get on the board
+        </a>
+      </p>
+      {board.length === 0 && <p>Nobody's here yet. First place is free.</p>}
+      <ol className="leaderboard">
+        {board.map(({ name, login, percent, kind, language, lines }, i) => (
+          <li key={`${login} ${name} ${percent}`}>
+            <span className="rank">{i + 1}</span>
+            <span className="name">
+              {login ? (
+                <a href={`https://github.com/${login}`} target="_blank" rel="noreferrer">
+                  {name}
+                </a>
+              ) : (
+                name
+              )}
+            </span>
+            <strong className="percent">{n(percent)}%</strong>
+            <span className="kind">{kind}</span>
+            <span className="language">{language}</span>
+            <span className="pace">{n(lines)} lines a day</span>
+          </li>
+        ))}
+      </ol>
+      <p>
+        <small>
+          Everyone here asked to be. Their number is every line their agents wrote, counted in their
+          own browser. So it's bragging, not proof. More lines isn't better code.
+        </small>
+      </p>
+    </main>
+  );
+}

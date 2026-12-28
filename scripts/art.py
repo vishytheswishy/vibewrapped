@@ -1,6 +1,6 @@
 """Bake the rooms for vibewrapped. Run from the project root with
 blender -b --factory-startup -P scripts/art.py [-- motion books cook cooked magnets paper].
-Only indexed PNGs ship. Requires Blender 5, uv and the installed Pixelify font.
+Only indexed PNGs ship. Requires Blender 5, uv and the bundled Pantry Square font.
 """
 
 import json
@@ -794,9 +794,55 @@ def notes():
             )
 
 
+def paper_cannon():
+    """A wind-up toy on the counter, exclusive to the Slop Cannon result."""
+    reset()
+    cart = group((0, 0, 0), 19)
+    box(8, (0, 0, 0.61), (2.45, 1.08, 0.45), 0.16, cart)
+    for sign in (-1, 1):
+        for x in (-0.75, 0.75):
+            for r, d, c in ((0.52, 0.51, 0), (0.43, 0.65, 16), (0.2, 0.73, 13)):
+                disk(c, (x, sign * d, 0.52), r, 0.22, cart, 0.06, True)
+    barrel = group((0, 0, 1.31), parent=cart)
+    barrel.rotation_euler.y = math.radians(-53)
+    ball(19, (0, 0, -0.64), (0.74, 0.74, 0.68), barrel)
+    disk(19, (0, 0, 0.39), 0.75, 2.08, barrel, 0.12)
+    for z, r, h, c in (
+        (-0.52, 0.81, 0.19, 13),
+        (1.1, 0.8, 0.13, 14),
+        (1.45, 0.91, 0.43, 20),
+        (1.68, 0.66, 0.03, 0),
+    ):
+        disk(c, (0, 0, z), r, h, barrel, 0.055)
+    disk(13, (0, -0.76, 0.13), 0.29, 0.15, barrel, 0.03, True)
+    for i, (x, z, roll) in enumerate(
+        ((-1.67, 3.48, 22), (-2.53, 4.77, -13), (-4.1, 5.38, 34))
+    ):
+        page = group((x, 0, z), -19 + 18 * i)
+        page.rotation_euler.y = math.radians(roll)
+        page.rotation_euler.x = math.radians(5 - i * 13)
+        box(25, (0, 0, 0), (0.89, 0.055, 1.12), 0.02, page)
+        for k in range(3):
+            box(
+                19 if k else 16,
+                (-0.1 if k == 2 else 0, -0.04, 0.29 - k * 0.22),
+                (0.4 if k == 2 else 0.66, 0.03, 0.08),
+                0.01,
+                page,
+            )
+    for phone in (True, False):
+        scale = 8 if phone else 19
+        art = render("cannon", 8 * scale, 8 * scale, scale, -1.4, 3.23, 13)
+        png(
+            "cannon-" + ("tall" if phone else "wide"),
+            cast(art, scale // 3, scale // 4),
+            53,
+        )
+
+
 def magnets():
-    # Pixelify Sans outlines, extruded on an integer grid. Each atlas row is
-    # one mould colour. Read the installed WOFF2 once, outside Blender's Python.
+    # Pantry Square Bold outlines, extruded on an integer grid. Each atlas row is
+    # one mould colour. Read the bundled TTF once, outside Blender's Python.
     import json
     import subprocess
 
@@ -806,20 +852,20 @@ def magnets():
                 "uv",
                 "run",
                 "--with",
-                "fonttools[woff]",
+                "fonttools",
                 "python",
                 "-c",
                 """
 import json
 from fontTools.ttLib import TTFont
-f=TTFont('node_modules/@fontsource/pixelify-sans/files/pixelify-sans-latin-700-normal.woff2')
+f=TTFont('assets/fonts/arka/PantrySquare-Bold.ttf')
 out=[]
 for c in '0123456789%.,:×ABCDEFGHIJKLMNOPQRSTUVWXYZ':
     g=f['glyf'][f.getBestCmap()[ord(c)]]
     rings=[]
     a=0
     for b in g.endPtsOfContours:
-        rings.append([(x-g.xMin,638-y) for x,y in g.coordinates[a:b+1]])
+        rings.append([(x-g.xMin,746-y) for x,y in g.coordinates[a:b+1]])
         a=b+1
     out.append(rings)
 print(json.dumps(out))
@@ -829,51 +875,22 @@ print(json.dumps(out))
         )
     )
     # Orthographic: the terraced sides catch less of the window light.
-    colours = ["ff924d", "84c773", "ffacbb", "84bdf3", "ffcc43"]
-    for size in (8, 10, 12, 14, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56):
+    colours = ["f27b3d", "61ab66", "e77895", "5e90d7", "f0b535"]
+    for size in (14, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56):
         cell = size * 3 // 2
         atlas = np.full((cell * len(colours), cell * len(glyphs)), 28)
         y, x = np.indices((cell, cell))
         for i, loops in enumerate(glyphs):
-            # Open the lower bowl and square off the cap on the 5. This
-            # mould stays legible even with a deep side and only 16 rows.
-            if i == 5:
-                loops = [
-                    [
-                        (0, 0),
-                        (481, 0),
-                        (481, 137),
-                        (127, 137),
-                        (127, 253),
-                        (392, 253),
-                        (392, 338),
-                        (481, 338),
-                        (481, 564),
-                        (392, 564),
-                        (392, 649),
-                        (0, 649),
-                        (0, 513),
-                        (350, 513),
-                        (350, 389),
-                        (0, 389),
-                    ]
-                ]
             face = np.zeros((cell, cell), bool)
             for loop in loops:
                 for (a, b), (u, v) in zip(loop, loop[1:] + loop[:1]):
                     if b == v:
                         continue
-                    yy = (y + 0.5) * 649 / size
-                    xx = (x + 0.5) * 649 / size
+                    yy = (y + 0.5) * 770 / size
+                    xx = (x + 0.5) * 770 / size
                     face ^= ((b > yy) != (v > yy)) & (
                         xx < a + (u - a) * (yy - b) / (v - b)
                     )
-            if i == 6:
-                # Keep the top aperture of the six open after extrusion.
-                face[(x > 0.5 * size) & (y > 0.181 * size) & (y < 0.38 * size)] = False
-            if i == 17:
-                # C has a narrow opening in the font. Keep it clear of its own sidewall.
-                face[(x > 0.38 * size) & (y > 0.30 * size) & (y < 0.69 * size)] = False
             if i == 10:
                 # Separate open counters and a steep diagonal survive even the smallest mould.
                 u, v = (x + 0.5) / size, (y + 0.5) / size
@@ -881,8 +898,39 @@ print(json.dumps(out))
                 for cx, cy in ((0.205, 0.205), (0.92, 0.795)):
                     dist = (u - cx) ** 2 + (v - cy) ** 2
                     face |= (dist < 0.205**2) & (dist > 0.102**2)
-            depth = round(size * (0.041 if i == 10 else 0.073))
+            # The rim can fill both halves of the slashed
+            # counter. Use the regular weight inside the zero instead.
+            if i == 0:
+                u, v = (x + 0.5) / size, (y + 0.5) / size
+                bowl = (
+                    abs((u - 0.35) / 0.222) ** 2.7 + abs((v - 0.5) / 0.385) ** 2.7
+                ) < 1
+                face[bowl] = abs(u[bowl] + 0.39 * v[bowl] - 0.55) < 0.05
+            if size <= 20:
+                # Give the open strokes a full cell of clearance on each side
+                # of the rim on the smallest type.
+                if i == 5:
+                    face[(x < 0.30 * size) & (y >= size * 0.5) & (y < size * 0.715)] = (
+                        False
+                    )
+                if i == 33:
+                    face[(x < 0.26 * size) & (y > size * 0.46) & (y < size * 0.715)] = (
+                        False
+                    )
+                    face[(x > 0.49 * size) & (y > size * 0.23) & (y < size * 0.445)] = (
+                        False
+                    )
+                if i == 17:
+                    face[(x > 0.45 * size) & (y > size * 0.28) & (y < size * 0.69)] = (
+                        False
+                    )
+            # The 6 needs an open shoulder after adding the lip.
+            if i == 6:
+                face[(x > size * 0.44) & (y >= size * 0.14) & (y < size * 0.39)] = False
+            depth = round(size * (0.041 if i == 10 else 0.056))
 
+            if size <= 16:
+                depth = 0
             sides = face.copy()
             for d in range(1, depth + 1):
                 sides |= np.roll(face, (round(d * 0.5), d), axis=(0, 1))
@@ -895,17 +943,38 @@ print(json.dumps(out))
                     * np.exp(-(((x * 0.58 + y - 0.5 * size) / (0.24 * size)) ** 2))
                 )
                 rgb = light[:, :, None] * pigment
-                rgb[~face] *= 0.71
+                rgb[~face] *= 0.48
                 index = np.where(sides, dither(rgb), 28)
                 # A few degrees of lean, baked into the mould at cell resolution.
                 angle = [-0.037, 0.029, -0.024, 0.048, -0.051][j]
-                yy = np.rint(y - angle * (x - size * 0.42) - size * 0.03).astype(int)
-                xx = np.rint(x + angle * (y - size * 0.5) - size * 0.03).astype(int)
+                if size <= 16:
+                    angle = 0
+                yy = np.rint(
+                    y - angle * (x - size * 0.42) - max(1, size * 0.04)
+                ).astype(int)
+                xx = np.rint(x + angle * (y - size * 0.5) - max(1, size * 0.04)).astype(
+                    int
+                )
                 index = np.where(
                     (yy >= 0) & (xx >= 0) & (yy < cell) & (xx < cell),
                     index[yy % cell, xx % cell],
                     28,
                 )
+                # The mould's narrow dark lip keeps pink and yellow legible
+                # on similar wallpaper. Pad the tile so its edge never wraps.
+                solid = np.pad(index != 28, 1)
+                lip = (
+                    solid[1:-1, :-2]
+                    | solid[1:-1, 2:]
+                    | solid[2:, 1:-1]
+                    | solid[:-2, 1:-1]
+                )
+                if size < 20:
+                    # Leave tiny counters open, shade the returns instead.
+                    lip &= (solid[1:-1, :-2] != solid[1:-1, 2:]) | (
+                        solid[2:, 1:-1] != solid[:-2, 1:-1]
+                    )
+                index[(index == 28) & lip] = 0
                 index = cast(index, round(0.104 * size), round(0.148 * size))
                 atlas[j * cell : (j + 1) * cell, i * cell : (i + 1) * cell] = index
         png("magnets-" + str(size), atlas[:, : 15 * cell], 38)
@@ -1752,6 +1821,7 @@ if __name__ == "__main__":
             "cooked",
             "paper",
             "magnets",
+            "cannon",
             "ducks",
             "strips",
             *rooms,
@@ -1786,6 +1856,8 @@ if __name__ == "__main__":
             motion("cook")
         else:
             bake("cook")
+    if "cannon" in tasks:
+        paper_cannon()
     if "magnets" in tasks:
         magnets()
     if "paper" in tasks:

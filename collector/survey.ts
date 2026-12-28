@@ -1,5 +1,6 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
+import type { Activity } from "../src/lib/activities.ts";
 import { type Language, languageOf } from "../src/lib/languages.ts";
 import { TOO_BIG } from "../src/lib/legends.ts";
 import { modelFor, type Tool, toolFor } from "../src/lib/names.ts";
@@ -61,13 +62,6 @@ export function stretches(seconds: number[]): [number, number][] {
 /** Text the harness wraps around a prompt isn't something the person typed. */
 const spoken = (text: string) => text.replace(/<([\w-]+)[^>]*>[\s\S]*?<\/\1>/g, " ").trim();
 
-function isShouting(text: string): boolean {
-  if (text.length > 600) return false;
-  const words = text.match(/\b[A-Za-z']{2,}\b/g) ?? [];
-  const loud = words.filter((word) => word === word.toUpperCase());
-  return loud.length >= 4 && loud.length / words.length > 0.6;
-}
-
 /** Lines in a new text that weren't in the old one. */
 export function linesAdded(before: string, after: string): number {
   const had = new Map<string, number>();
@@ -84,18 +78,6 @@ export function linesAdded(before: string, after: string): number {
 /** Lines a patch adds, leaving out its file headers. */
 export const plusLines = (patch: string) => patch.match(/^\+(?!\+\+ )/gm)?.length ?? 0;
 
-/** Text inside quotes or a heredoc is a message or a search, not a command that runs. */
-const runnable = (command: string) =>
-  command
-    .replace(/<<-?\s*(["']?)(\w+)\1([^\n]*)\n[\s\S]*?\n\s*\2(?=\s|$)/g, "$3")
-    .replace(/'[^']*'|"(?:\\[\s\S]|[^"\\])*"/g, "_");
-
-/** Only git's own options may sit before the word. An amended commit is still the same commit. */
-export const isCommit = (command: string) =>
-  /\bgit(?:\s+-[cC]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+commit\b(?![^\n;&|]*--(?:amend|dry-run))/.test(
-    runnable(command),
-  );
-
 /**
  * T3 Code and Claude Code pass on messages from other agents, and notices about pull
  * requests and finished tasks, as if the person had sent them. Nobody typed these.
@@ -103,17 +85,55 @@ export const isCommit = (command: string) =>
 const PASSED_ON =
   /^\s*(?:\[T3 Code: |<cross-session-message |Act as the [\w-]+ sub-agent for this task\.|Update on pull request #\d+ \(http|Pull request #\d+ \(http|Delegated task node:|Background command completed \(exit |Note: the T3 server restarted|T3 Code stopped watching pull request #|Continue where you left off\. Your last turn )/;
 
+/** Something happened: a tool started or finished, someone typed, or the agent said something. */
+interface Moment {
+  ms: number;
+  starts?: Activity;
+  ends?: Activity | "whatever is running";
+  asks?: true;
+}
+
+/**
+ * Seconds that went to each activity. Thinking a call up and waiting for its answer both
+ * count, and a pause too long to be active time counts for nothing. What's left is talking.
+ */
+function secondsByActivity(moments: Moment[]): Partial<Record<Activity, number>> {
+  const spent = new Map<Activity, number>();
+  let running: Activity | undefined;
+  let loose = 0;
+  const give = (activity: Activity | undefined) => {
+    if (!activity) return;
+    spent.set(activity, (spent.get(activity) ?? 0) + loose / 1000);
+    loose = 0;
+  };
+  for (const [i, { ms, starts, ends, asks }] of moments.entries()) {
+    const gap = ms - (moments[i - 1]?.ms ?? ms);
+    if (gap <= GAP_SECONDS * 1000) loose += gap;
+    if (starts) {
+      give(running ?? starts);
+      running = starts;
+    } else if (ends) {
+      give(ends === "whatever is running" ? running : ends);
+      running = undefined;
+    } else if (asks && !running) loose = 0;
+  }
+  give(running);
+  return Object.fromEntries(
+    [...spent].map(([name, s]) => [name, Math.round(s)] as const).filter(([, s]) => s > 0),
+  );
+}
+
 /** What one session adds up to. Text goes in; only counts come out. */
 export class Session {
-  readonly #moments: number[] = [];
+  readonly #moments: Moment[] = [];
   readonly #prompts: number[] = [];
   readonly #usage = new Map<string, Tokens & { day: string; model: string }>();
   readonly #tools = new Map<Tool, number>();
-  readonly #written = { lines: 0, commits: 0 };
+  #lines = 0;
   readonly #languages = new Map<Language, number>();
   readonly #spoken: Spoken = { words: {}, swears: {} };
   #orders = 0;
-  readonly #habits = { please: 0, thanks: 0, shouting: 0, interruptions: 0, planned: 0 };
+  readonly #habits = { interruptions: 0, planned: 0 };
 
   constructor(
     readonly source: Source,
@@ -123,8 +143,17 @@ export class Session {
   ) {}
 
   touch(ms: number): void {
-    const s = Math.floor(ms / 1000);
-    if (this.#moments.at(-1) !== s) this.#moments.push(s);
+    if (this.#moments.at(-1)?.ms !== ms) this.#moments.push({ ms });
+  }
+
+  /** A tool started, and whatever led up to it was for its sake. */
+  starts(ms: number, activity: Activity): void {
+    this.#moments.push({ ms, starts: activity });
+  }
+
+  /** A tool finished. Codex names it only now, so everything since the last one was for it. */
+  ends(ms: number, activity: Activity | "whatever is running" = "whatever is running"): void {
+    this.#moments.push({ ms, ends: activity });
   }
 
   prompt(ms: number, text: string, planned: boolean): void {
@@ -134,10 +163,8 @@ export class Session {
       return;
     }
     this.#prompts.push(Math.floor(ms / 1000));
+    this.#moments.push({ ms, asks: true });
     const said = spoken(text);
-    if (/\bplease\b|\bpls\b/i.test(said)) this.#habits.please += 1;
-    if (/\bthanks\b|\bthank you\b|\bthx\b/i.test(said)) this.#habits.thanks += 1;
-    if (isShouting(said)) this.#habits.shouting += 1;
     if (planned) this.#habits.planned += 1;
     this.survey.hear(said);
     const { words, swears } = vocabulary(said);
@@ -159,13 +186,9 @@ export class Session {
   /** The path picks a language from its ending, and goes no further. */
   wrote(lines: number, path: string): void {
     if (lines === 0 || lines > TOO_BIG) return;
-    this.#written.lines += lines;
+    this.#lines += lines;
     const language = languageOf(path);
     if (language) this.#languages.set(language, (this.#languages.get(language) ?? 0) + lines);
-  }
-
-  committed(): void {
-    this.#written.commits += 1;
   }
 
   spend(ms: number, rawModel: string, tokens: Tokens): void {
@@ -188,7 +211,11 @@ export class Session {
   }
 
   finish(): SessionSample | undefined {
-    if (this.#moments.length === 0) return undefined;
+    const moments = this.#moments.toSorted((a, b) => a.ms - b.ms);
+    const seconds = moments.map(({ ms }) => Math.floor(ms / 1000));
+    const [start] = seconds;
+    const end = seconds.at(-1);
+    if (start === undefined || end === undefined) return undefined;
     if (this.#usage.size === 0 && this.#prompts.length === 0) return undefined;
     // A session that only ever heard from other agents is one of their helpers.
     const sent = this.kind === "session" && this.#prompts.length === 0 && this.#orders > 0;
@@ -198,15 +225,16 @@ export class Session {
       source: this.source,
       id: this.id,
       kind,
-      start: this.#moments.reduce((a, b) => Math.min(a, b)),
-      end: this.#moments.reduce((a, b) => Math.max(a, b)),
-      active: stretches(this.#moments),
+      start,
+      end,
+      active: stretches(seconds),
       prompts: person ? this.#prompts.toSorted((a, b) => a - b) : [],
       usage: [...this.#usage.values()].toSorted((a, b) =>
         `${a.day}${a.model}`.localeCompare(`${b.day}${b.model}`),
       ),
       tools: Object.fromEntries(this.#tools),
-      written: { ...this.#written, languages: Object.fromEntries(this.#languages) },
+      spent: secondsByActivity(moments),
+      written: { lines: this.#lines, languages: Object.fromEntries(this.#languages) },
       habits: { ...this.#habits },
       spoken: person ? this.#spoken : { words: {}, swears: {} },
     };

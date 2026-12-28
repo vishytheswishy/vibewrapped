@@ -18,7 +18,6 @@
       "devDependencies": {
         "@biomejs/biome": "^2.6.12",
         "@electric-sql/pglite": "^0.6.4",
-        "@fontsource/pixelify-sans": "^6.0.0",
         "@types/bun": "^1.5.0",
         "@types/node": "^26.6.12",
         "@types/pg": "^8.23.1",
@@ -134,8 +133,6 @@
     "@esbuild/win32-ia32": ["@esbuild/win32-ia32@0.25.12", "", { "os": "win32", "cpu": "ia32" }, "sha512-HkqnmmBoCbCwxUKKNPBixiWDGCpQGVsrQfJoVGYLPT41XWF8lHuE5N6WhVia2n4o5QK5M4tYr21827fNhi4byQ=="],
 
     "@esbuild/win32-x64": ["@esbuild/win32-x64@0.25.12", "", { "os": "win32", "cpu": "x64" }, "sha512-alJC0uCZpTFrSL0CCDjcgleBXPnCrEAhTBILpeAp7M/OFgoqtAetfBzX0xM00MUsVVPpVjlPuMbREqnZCXaTnA=="],
-
-    "@fontsource/pixelify-sans": ["@fontsource/pixelify-sans@6.0.0", "", {}, "sha512-S/RBjutc/BphF1RreSKTKEVsaXadVdfmXqcyqiz6Z8+poy9X1dZfF57NkBMvu0JucjM9ItG6cnCObQcATNc1iQ=="],
 
     "@img/colour": ["@img/colour@1.1.0", "", {}, "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ=="],
 

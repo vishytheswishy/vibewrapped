@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ACTIVITIES } from "./activities.ts";
 import { LANGUAGES } from "./languages.ts";
 import { MODEL_LABEL, TOOLS } from "./names.ts";
 import { SWEARS, WORDS } from "./vocabulary.ts";
@@ -49,16 +50,14 @@ export const sessionSample = z.strictObject({
     )
     .max(5_000),
   tools: z.partialRecord(z.enum(TOOLS), count),
-  /** Lines the agent added and commits it made. Never which lines, files or messages. */
+  /** Seconds of the active time that went to each activity. The rest was talking. */
+  spent: z.partialRecord(z.enum(ACTIVITIES), count),
+  /** Lines the agent added. Never which lines or files. */
   written: z.strictObject({
     lines: count,
-    commits: count,
     languages: z.partialRecord(z.enum(LANGUAGES), count),
   }),
   habits: z.strictObject({
-    please: count,
-    thanks: count,
-    shouting: count,
     interruptions: count,
     planned: count,
   }),

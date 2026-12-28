@@ -1,6 +1,6 @@
 import {
+  books,
   engineerYears,
-  episodes,
   hoursAs,
   novels,
   pizzaTeams,
@@ -30,8 +30,6 @@ export function length(seconds: number): string {
   return h === 0 ? `${m} min` : m === 0 ? `${h} h` : `${h} h ${m} min`;
 }
 
-export const TIERS = ["S", "A", "B", "C", "D", "F"] as const;
-
 /** One story card, in the order it lands: a setup, the number, then what it means. */
 export interface Card {
   setup: string;
@@ -47,39 +45,57 @@ const times = (value: number) => (value >= 10 ? n(value) : String(Number(value.t
 
 const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => Card } = {
   intro: ({ first }, { year }) => ({
-    setup: "First session on record",
+    setup: `Your ${year} with AI`,
     big: date(first),
     unit: `${year}`,
-    human: "And so the grind began.",
-    fine: "Oldest session found. Apps delete old logs, so your origin story may be lost media.",
+    human: "The first chat we found. It got worse from here.",
+    fine: "Apps delete old logs, so you may have started even earlier.",
   }),
-  time: ({ hours, agentHours, sessions, prompts }) => ({
-    setup: "Your agents clocked in for",
-    big: n(hours),
-    unit: hours === 1 ? "hour" : "hours",
-    human: `That's ${workWeeks(hours).replace("full-time", "full‑time")}.`,
-    fine: `${count(sessions, "session")}, ${count(prompts, "prompt")}. Add up everything that ran side by side and it's ${n(agentHours)} hours, or ${times(engineerYears(agentHours))} years of a full-time job.`,
+  time: ({ minutes, agentHours, sessions, prompts }) => ({
+    setup: "You spent",
+    big: n(minutes),
+    unit: `${minutes === 1 ? "minute" : "minutes"} with AI`,
+    human: `That's ${workWeeks(minutes / 60)}.`,
+    fine: `${count(sessions, "session")}, ${count(prompts, "prompt")}. Chats running side by side count once here. Add them all up and it's ${n(agentHours)} hours, or ${times(engineerYears(agentHours))} years of a full-time job.`,
+  }),
+  app: ([top, second]) => ({
+    setup: "You spent the most time with",
+    big: top?.name ?? "Nobody",
+    unit: `${n(top?.minutes ?? 0)} minutes together`,
+    human: second
+      ? `${second.name} got ${n(second.minutes)}. It noticed.`
+      : "Just the two of you. Exclusive.",
+    fine: "Claude is Claude Code and Claude Cowork together. When two chats ran at once, each got half of the minutes.",
   }),
   main: ([top, second]) => ({
-    setup: "Your main character.",
-    big: top?.model ?? "other",
-    unit: `wrote ${percent(top?.share ?? 0)} of everything`,
-    human: second
-      ? `${second.model.length > 26 ? "Your runner-up" : second.model} got ${percent(second.share)} and has questions.`
-      : "No side model. Honestly? Loyal.",
+    setup: "Your top model",
+    big: top?.model === "other" ? "A mystery model" : (top?.model ?? "Nobody"),
+    unit: `${n(top?.minutes ?? 0)} minutes`,
+    human: second ? "The rest of your top five." : "No side model. Honestly? Loyal.",
+    fine: "When a chat used several models, its minutes are split by how much each one wrote.",
+  }),
+  spent: ([top]) => ({
+    setup: "Most of it went on",
+    big: top?.activity ?? "Vibes",
+    unit: `${n(top?.minutes ?? 0)} minutes`,
+    human: `${percent(top?.share ?? 0)} of your time with AI.`,
+    fine: "Worked out from what your agent was doing. Chatting is when it used no tools: it was writing back, or you were typing. Productivity is your connected apps and skills.",
   }),
   books: ({ output, fresh, cached }) => ({
-    setup: "Your agents wrote the equivalent of",
+    setup: "Slop produced",
     big: novels(output),
-    unit: `${short(output)} tokens`,
+    unit: `${short(output)} tokens of output`,
     human: `By hand? ${typing(output)} of full-time typing.`,
-    fine: `To write it they read ${short(fresh + cached)} tokens. That's War and Peace ${warAndPeaces(fresh + cached)}, and ${percent(cached / Math.max(1, fresh + cached))} of it was the same pages again.`,
+    fine: `One book is 90,000 words. To write it all, your agents read ${short(fresh + cached)} tokens. That's War and Peace ${warAndPeaces(fresh + cached)}.`,
   }),
-  marathon: ({ active, prompts, date: day }) => ({
-    setup: `${date(day)}. One session.`,
+  marathon: ({ active, prompts, output, date: day }) => ({
+    setup: "Your longest session",
     big: length(active),
-    unit: `${count(prompts, "prompt")}`,
-    human: active >= 21600 ? `${episodes(active)}. No skips.` : hoursAs(active / 3600),
+    unit: `${date(day)}, ${count(prompts, "prompt")}`,
+    human:
+      books(output) >= 0.1
+        ? `It wrote ${novels(output)} in one sitting. Nobody proofread ${books(output) < 1.05 ? "it" : "them"}.`
+        : hoursAs(active / 3600),
   }),
   night: ({ latest, peakHour }) => ({
     setup: isLate(latest.minute) ? "“One more prompt.”" : "Last prompt of the night",
@@ -89,12 +105,6 @@ const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => C
       ? "Bakers were up. You were still prompting."
       : "In bed at a normal hour. Suspicious.",
     fine: `Your busiest hour starts at ${clockTime(peakHour * 60)}.`,
-  }),
-  tools: ([top]) => ({
-    setup: "Your tool tier list",
-    big: top?.tool ?? "Nothing",
-    unit: `${n(top?.uses ?? 0)} uses`,
-    human: "The rankings are final. Cope.",
   }),
   swarm: ({ agents, together, sessions }) =>
     together > 1
@@ -112,19 +122,6 @@ const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => C
           human: "That's a standup where everyone is you.",
           fine: agents > 0 ? `${count(agents, "subagent")} over the year.` : undefined,
         },
-  cook: ({ seconds }) => ({
-    setup: "You let it cook.",
-    big: length(seconds),
-    unit: "without a single prompt",
-    human: `${episodes(seconds)}. Openings included.`,
-  }),
-  manners: ({ interruptions, please, thanks, shouting, prompts }) => ({
-    setup: "You cut your agent off",
-    big: n(interruptions),
-    unit: interruptions === 1 ? "time" : "times",
-    human: `${percent(interruptions / Math.max(1, prompts))} of prompts. HR would like a word.`,
-    fine: `You also said please ${n(please)} times, thanks ${n(thanks)} times, and typed in ALL CAPS ${n(shouting)} times.`,
-  }),
   words: ({ top, swears, favorite, prompts }) => ({
     setup: top[0] ? "The word you typed most" : "Your vocabulary",
     big: top[0]?.word ?? n(swears),
@@ -135,47 +132,33 @@ const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => C
         : `${top[0] ? `Plus ${n(swears)} ${swears === 1 ? "swear" : "swears"}, m` : "M"}ostly “${favorite}”.`,
     fine: `Counted on your computer across ${n(prompts)} prompts, from a fixed list of ${WORDS.length} everyday words and ${SWEARS.length} swears. No other word was sent. Prompts over 1,000 characters are left out, because those are mostly pasted.`,
   }),
-  streak: ({ days, first, last }) => ({
-    setup: "Your longest streak",
-    big: count(days, "day"),
-    unit: "in a row",
-    human: days >= 21 ? `Grass was right there.` : "A respectable run. The grass misses you.",
-    fine: `${date(first)} to ${date(last)}.`,
-  }),
-  legends: ({ lines, legends, beaten, field, days, commits }) => ({
-    setup: `${n(lines)} lines. The output of`,
-    big: `${times(legends)}×`,
-    unit: "a famous engineer",
-    human:
-      beaten > 0
-        ? `You out-typed ${n(beaten)} of ${field.length} legends.`
-        : "The legends hold. For now.",
-    fine: `We compared your agents’ ${n(lines)} lines in ${n(days)} days with the median of ${field.length} engineers’ public GitHub additions over the same span, scaled from the year before Opus 4.5. Your agents made ${count(commits, "commit")}. Files they wrote through the shell aren’t counted. Line count measures volume, not quality.`,
-  }),
-  today: ({ you, days, field, beaten }) => {
-    // The two people your pace falls between. The field starts with the fastest.
+  today: ({ measure, you, days, field, beaten }) => {
+    // The two people you fall between. The field starts with the highest.
     const [ahead, behind] = [field[field.length - beaten - 1], field[field.length - beaten]];
+    const github = measure === "contributions";
     return {
-      setup: "This year’s meta. You average",
-      big: n(you.lines),
-      unit: `lines a day${you.language ? `, mostly ${you.language}` : ""}`,
+      setup: github ? "On GitHub this year, you made" : "This year, you averaged",
+      big: n(you.value),
+      unit: github ? "contributions" : "lines of code a day",
       human:
         ahead && behind
-          ? `Slower than ${ahead.name}, faster than ${behind.name}.`
+          ? `More than ${behind.name}. Less than ${ahead.name}.`
           : behind
-            ? `Faster than all ${field.length}. Go outside.`
-            : `All ${field.length} are ahead of you. Good. Rest.`,
-      fine: `Yours is every line your agents wrote with their edit tools over ${n(days)} days, so files written through the shell are missing. Theirs is public GitHub commits from January 1 to December 27, 2026, however they wrote them, days off included. We exclude merges and changes over 2,000 lines. Private work is missing from theirs, so this is a yardstick, not a ranking. It has no part in how cooked you are.`,
+            ? `More than all ${field.length} of them. Go outside.`
+            : `All ${field.length} of them are ahead. Good. Rest.`,
+      fine: github
+        ? "Everyone’s number is the contribution total on their GitHub profile for 2026: theirs up to December 27, yours when you last signed in. Private work counts for people who show it. More isn’t better."
+        : `Yours is every line your agents wrote with their edit tools over ${n(days)} days. Theirs is public GitHub commits from January 1 to December 27, 2026. We leave out merges and changes over 2,000 lines. More isn’t better.`,
     };
   },
   notes: (notes) => ({
-    setup: "Before next season",
+    setup: "Before next year",
     big: "Patch notes",
     unit: count(notes.length, "balance change"),
     human: "Based on your sessions. Patterns, not proof.",
   }),
   cooked: ({ percent: cooked, basis, kind, line }) => ({
-    setup: "You are",
+    setup: `${basis === "lines" ? "A famous engineer" : "A full-time job"} is 100%. You are`,
     big: `${n(cooked)}%`,
     unit: "cooked",
     human: `${kind}. ${line}`,

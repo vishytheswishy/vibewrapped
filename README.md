@@ -10,8 +10,8 @@ There's nothing to install. Sign in, pick the folder your app keeps its chats in
 Only numbers. The page reads the folder inside your browser tab, shows you everything it counted, and sends that when
 you press Send. The chats themselves are never uploaded.
 
-What it sends: session times, token counts by model, tool counts in 12 fixed groups, how many lines and commits, which
-public programming languages those lines were in, how often you said please, and how often you used each word on
+What it sends: session times, token counts by model, uses of tools in 12 fixed groups, seconds per activity, how many lines, which
+public programming languages those lines were in, how often you cut in or used plan mode, and how often you used each word on
 [a fixed public list](src/lib/vocabulary.ts), swears included. Session IDs are hashed. Any model or tool that isn't on a list
 of public names is sent as "other", and lines in a language that isn't on the list are sent without one.
 
@@ -19,6 +19,14 @@ Prompts, replies, code, commands, file paths, and branch and project names never
 
 The server refuses any field it doesn't know. A story is private until its owner makes a link, the link shows only
 the cards they pick, and it stops working when they turn it off. Deleting an account deletes everything in it.
+
+Signing in with GitHub also reads your username and this year's contribution total. The sign-in keys are thrown away.
+
+## The leaderboard
+
+`/leaderboard` is public, and everyone on it asked to be. It ranks the percentage below, for people whose agents write
+code. Everyone counts their own logs in their own browser, so treat it
+as bragging and not as proof.
 
 ## How the percentage works
 
@@ -39,12 +47,12 @@ It's a joke with real numbers, so know what it leaves out:
 - Only an agent's edit tools count. Files it writes through the shell don't, so your lines are on the low side.
 - More lines isn't better code.
 
-The current meta card uses a second panel: people building this year, from January 1 to December 27, 2026, by the
-same rules, with the language most of their lines were in. It has no part in your percentage. Your side counts every
-line your agents wrote and theirs only public commits, so read it as a yardstick and not a ranking.
+The "you vs. the metas" card uses a second panel: 14 people building this year, up to December 27, 2026. If you signed in
+with GitHub it compares the contribution total on everyone's profile, which includes private work for people who show it.
+Otherwise it compares lines a day by the rules above. It has no part in your percentage.
 
-`GH_TOKEN=… bun scripts/legends.ts` and `GH_TOKEN=… bun scripts/today.ts <folder>` measure the panels again. The other comparisons, such as novels and work weeks,
-are in [`src/lib/human.ts`](src/lib/human.ts).
+`scripts/legends.ts`, `scripts/today.ts <folder>` and `scripts/contributions.ts` measure the panels again, with a
+`GH_TOKEN`. The other comparisons, such as books and work weeks, are in [`src/lib/human.ts`](src/lib/human.ts).
 
 ## How sessions are counted
 
@@ -53,7 +61,11 @@ are in [`src/lib/human.ts`](src/lib/human.ts).
 - **Tokens:** each Claude message and Codex response counts once, even when a fork or subagent log repeats it.
 - **Prompts:** only what a person typed. Tool results, system messages and messages from other agents don't count.
 - **Words:** only words on the list, and only in prompts up to 1,000 characters, so pasted text doesn't talk for you.
-- **Lines and commits:** only from edits and commands that succeeded.
+- **Lines:** only from edits that succeeded.
+- **Minutes per app, model and activity:** shares of the same clock, so they add up to the headline. Sessions side by side
+  split the time evenly. Within a session, models split it by tokens written and activities by what the
+  agent was doing, going by its tools and shell commands. Commands are only sorted in the browser and never sent. Time with
+  no tool in use is chatting.
 - **Days:** your own time zone, split at midnight.
 
 Claude Code and Cowork write the same kind of log, so they're counted as one app. Claude Code deletes old logs, so the story starts at the oldest session found and never claims a full year.
@@ -90,3 +102,7 @@ Sign-in callback URLs are `<site>/api/auth/callback/github`, `/google` and `/cha
 
 The storytelling owes everything to Spotify Wrapped, and the useful advice on the patch notes card to Y Combinator's
 [Paxel](https://paxel.ycombinator.com). Neither is affiliated with this project.
+
+## License
+
+[MIT](LICENSE). The fonts in `assets/fonts` are under the SIL Open Font License, and the logos belong to their owners.

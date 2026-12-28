@@ -50,36 +50,7 @@ export const LEGEND_YEAR = LEGENDS.map(({ lines }) => lines).toSorted((a, b) => 
   middle
 ] as number;
 
-export interface Race {
-  lines: number;
-  commits: number;
-  /** Days the comparison covers, and what the median legend adds in that many. */
-  days: number;
-  par: number;
-  /** 1 is one median legend. */
-  legends: number;
-  /** Everyone on the panel over the same number of days, fewest lines first. */
-  /** `login` is their GitHub account, where the commits are. */
-  field: { name: string; login: string; known: string; lines: number }[];
-  beaten: number;
-}
-
-export function race(written: { lines: number; commits: number }, span: number): Race | null {
-  if (written.lines === 0) return null;
-  const days = Math.max(FEWEST_DAYS, span);
-  const field = LEGENDS.map(({ name, login, known, lines }) => ({
-    name,
-    login,
-    known,
-    lines: Math.round((lines * days) / 365),
-  }));
-  const par = (LEGEND_YEAR * days) / 365;
-  return {
-    ...written,
-    days,
-    par: Math.round(par),
-    legends: written.lines / par,
-    field,
-    beaten: field.filter(({ lines }) => lines < written.lines).length,
-  };
+/** How many median legends it takes to write this many lines in this many days. */
+export function race(lines: number, span: number): number | null {
+  return lines > 0 ? lines / ((LEGEND_YEAR * Math.max(FEWEST_DAYS, span)) / 365) : null;
 }

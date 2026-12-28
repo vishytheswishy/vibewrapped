@@ -4,12 +4,12 @@ import { redirect } from "next/navigation";
 import { db } from "../../db/index.ts";
 import { auth, providers, viewer } from "../../lib/auth.ts";
 import { SITE_URL, YEAR } from "../../lib/site.ts";
-import { shareOf, storyOf } from "../../lib/store.ts";
+import { isLeader, shareOf, storyOf } from "../../lib/store.ts";
 import { SCENE_NAMES, type SceneId, scenesIn } from "../../lib/story.ts";
 import { Folders } from "../../ui/Folders.tsx";
 import { ShareRow } from "../../ui/Share.tsx";
 import { postText } from "../../ui/share.ts";
-import { removeNumbers, share, unshare } from "./actions.ts";
+import { joinBoard, leaveBoard, removeNumbers, share, unshare } from "./actions.ts";
 import { Copy, DeleteAccount, LinkAccount, SignOut } from "./controls.tsx";
 
 export const metadata: Metadata = { title: "Your year", robots: { index: false } };
@@ -20,9 +20,10 @@ const PRIVATE: SceneId[] = ["notes"];
 export default async function MePage() {
   const person = await viewer();
   if (!person) redirect("/");
-  const [story, link, accounts] = await Promise.all([
+  const [story, link, onBoard, accounts] = await Promise.all([
     storyOf(db, person.id, YEAR),
     shareOf(db, person.id, YEAR),
+    isLeader(db, person.id, YEAR),
     auth.api.listUserAccounts({ headers: await headers() }),
   ]);
   const linked = new Set(accounts.map((account) => account.providerId));
@@ -88,6 +89,22 @@ export default async function MePage() {
               </div>
             </form>
           </section>
+          {story.cooked?.basis === "lines" && (
+            <section>
+              <h2>Leaderboard</h2>
+              <p>
+                {onBoard
+                  ? "You're on the public leaderboard. It updates when you add more."
+                  : `Go up against everyone else, in public. It shows your name${linked.has("github") ? ", GitHub link" : ""}, how cooked you are, your type, your top language and your lines a day.`}{" "}
+                <a href="/leaderboard">See the leaderboard</a>
+              </p>
+              <form action={onBoard ? leaveBoard : joinBoard}>
+                <button type="submit" className="button quiet">
+                  {onBoard ? "Take me off" : "Put me on the leaderboard"}
+                </button>
+              </form>
+            </section>
+          )}
           <section>
             <h2>Add more</h2>
             <p>

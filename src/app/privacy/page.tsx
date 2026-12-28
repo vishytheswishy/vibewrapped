@@ -27,8 +27,12 @@ export default function Privacy() {
         </li>
         <li>Your IP address and browser name while you're signed in, to keep the account safe.</li>
         <li>
-          Session times, counts of tokens, tools, lines, commits and prompts, the AI models and
-          programming languages you used, and your time zone.
+          Session times, counts of tokens, tools, lines and prompts, how long went to each kind of
+          work, the AI models and programming languages you used, and your time zone.
+        </li>
+        <li>
+          If you sign in with GitHub, your username and your contribution total for the year. We
+          read them when you sign in.
         </li>
         <li>How often you used each word on a fixed list of everyday words and swears.</li>
       </ul>
@@ -36,7 +40,9 @@ export default function Privacy() {
       <h2>Who sees it</h2>
       <p>
         Only you, until you make a link. Then anyone with the link sees your name and the cards you
-        picked, until you turn it off. We don't sell anything, show ads or track you.
+        picked, until you turn it off. The <a href="/leaderboard">leaderboard</a> is also your
+        choice. It shows everyone your name, GitHub link, percentage, type, top language and lines a
+        day, until you take yourself off. We don't sell anything, show ads or track you.
       </p>
       <p>
         The site runs on Vercel and its database on Neon, both in the United States. They store it

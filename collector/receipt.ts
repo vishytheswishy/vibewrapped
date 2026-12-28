@@ -1,3 +1,4 @@
+import { ACTIVITIES } from "../src/lib/activities.ts";
 import { SWEARS, WORDS } from "../src/lib/vocabulary.ts";
 import type { SessionSample, Upload } from "../src/lib/wire.ts";
 
@@ -16,16 +17,14 @@ export function receipt(sessions: SessionSample[]): string[] {
       "prompt",
     )}: when, never what`,
     `${whole(sum((one) => one.usage.reduce((all, row) => all + row.output, 0)))} tokens written, by day and public model name`,
-    "Tool counts in 12 fixed groups, such as Web and Edit",
+    "How often it used each of 12 fixed groups of tools, such as Web and Edit",
+    `How long it spent on each of ${ACTIVITIES.length} activities, such as Coding and Research`,
     `${count(
       sum((one) => one.written.lines),
       "line",
-    )} written and ${count(
-      sum((one) => one.written.commits),
-      "commit",
-    )}: how many, never which`,
+    )} written: how many, never which`,
     "How many of those lines were in each public programming language",
-    "Counts of please, thanks, shouting, interruptions and plan mode",
+    "How many times you cut in or used plan mode",
     `How often you used each of ${WORDS.length} everyday words and ${SWEARS.length} swears. No other word is sent`,
     `Your time zone, ${zone()}`,
   ];

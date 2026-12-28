@@ -4,7 +4,7 @@ import { hoursAs, novels, typing } from "../src/lib/human.ts";
 import { LEGEND_YEAR, LEGENDS, race } from "../src/lib/legends.ts";
 import { patchNotes } from "../src/lib/notes.ts";
 import { onlyScenes, scenesIn, tellStory } from "../src/lib/story.ts";
-import { comparedToday, TODAY } from "../src/lib/today.ts";
+import { comparedToday, TODAY, TODAY_DAYS } from "../src/lib/today.ts";
 import { WORDS } from "../src/lib/vocabulary.ts";
 import { type SessionSample, upload } from "../src/lib/wire.ts";
 import { wordsFor } from "../src/story/words.ts";
@@ -25,14 +25,15 @@ function sample(from: string, minutes: number, extra: Partial<SessionSample> = {
     prompts: [start],
     usage: [],
     tools: {},
-    written: { lines: 0, commits: 0, languages: {} },
-    habits: { please: 0, thanks: 0, shouting: 0, interruptions: 0, planned: 0 },
+    spent: {},
+    written: { lines: 0, languages: {} },
+    habits: { interruptions: 0, planned: 0 },
     spoken: { words: {}, swears: {} },
     ...extra,
   };
 }
 const tell = (samples: SessionSample[], timeZone = "UTC") => {
-  const story = tellStory(samples, { year: 2026, timeZone, name: "Someone" });
+  const story = tellStory(samples, { year: 2026, timeZone, name: "Someone", contributions: null });
   if (!story) throw new Error("No story.");
   return story;
 };
@@ -52,7 +53,7 @@ test("counts overlapping sessions once in hours, and twice in agent hours", () =
     sample("2026-03-02T10:30:00Z", 60),
     sample("2026-03-02T10:30:00Z", 30, { kind: "subagent", prompts: [] }),
   ]);
-  expect(time).toMatchObject({ sessions: 2, hours: 1.5, agentHours: 2.5 });
+  expect(time).toMatchObject({ sessions: 2, minutes: 90, agentHours: 2.5 });
   expect(swarm).toEqual({ agents: 1, together: 1, sessions: 2 });
 });
 
@@ -65,27 +66,72 @@ test("knows 4 am is later than 11 pm", () => {
   expect(night?.latest).toEqual({ date: "2026-03-04", minute: 252 });
 });
 
-test("the current meta compares an average day, and names who is just ahead and behind", () => {
-  expect(TODAY.map(({ lines }) => lines)).toEqual(
-    TODAY.map(({ lines }) => lines).toSorted((a, b) => b - a),
-  );
-  const pace = (lines: number, days = 100) =>
-    comparedToday({ lines, commits: 50, languages: { Rust: 10, TypeScript: lines } }, days);
-  expect(pace(0)).toBeNull();
-  // One day is held to a month here too.
-  expect(pace(3000, 1)?.you).toEqual({ language: "TypeScript", lines: 100, commits: 50 / 30 });
-  expect(pace(1)?.beaten).toBe(0);
-  expect(pace(1e9)?.beaten).toBe(TODAY.length);
+test("minutes per app, model and activity each add up to the headline", () => {
+  const model = (name: "Claude Opus 5.6" | "GPT 6.3 Astra", output: number) => ({
+    day: "2026-03-02",
+    model: name,
+    input: 0,
+    cacheWrite: 0,
+    cacheRead: 0,
+    output,
+  });
+  const { time, app, main, spent } = tell([
+    sample("2026-03-02T10:00:00Z", 60, {
+      usage: [model("Claude Opus 5.6", 300), model("GPT 6.3 Astra", 100)],
+      spent: { Research: 1800 },
+    }),
+    // Half of this hour is shared with the one above.
+    sample("2026-03-02T10:30:00Z", 60, {
+      source: "codex",
+      usage: [model("GPT 6.3 Astra", 10)],
+      spent: { Coding: 3600 },
+    }),
+  ]);
+  expect(time?.minutes).toBe(90);
+  expect(app?.map((one) => [one.name, one.minutes])).toEqual([
+    ["Claude", 45],
+    ["Codex", 45],
+  ]);
+  expect(main?.map((one) => [one.model, one.minutes])).toEqual([
+    ["GPT 6.3 Astra", 56.25],
+    ["Claude Opus 5.6", 33.75],
+  ]);
+  // They wrote no code, so coding is writing.
+  expect(spent?.map((one) => [one.activity, one.minutes])).toEqual([
+    ["Writing", 45],
+    ["Research", 22.5],
+    ["Chatting", 22.5],
+  ]);
+});
 
-  const middle = (TODAY[0] as (typeof TODAY)[number]).lines / 361 - 0.01;
-  const story = tell([sample("2026-03-02T10:00:00Z", 60)]);
-  const told = {
-    ...story,
-    today: comparedToday({ lines: middle * 100, commits: 1, languages: {} }, 100),
-  };
-  expect(wordsFor("today", told).human).toContain(
-    TODAY[1] ? `faster than ${TODAY[1].name}` : "ahead of you",
-  );
+describe("you against the metas", () => {
+  const written = (lines: number) => ({ lines, languages: { Rust: 10, TypeScript: lines } });
+  test("uses GitHub's own count for everyone when there is one", () => {
+    const github = comparedToday(written(9e9), 100, 5_000);
+    expect(github).toMatchObject({ measure: "contributions", you: { value: 5_000 } });
+    expect(github?.field.map((one) => one.value)).toEqual(
+      TODAY.map((one) => one.contributions).toSorted((a, b) => b - a),
+    );
+    const story = tell([sample("2026-03-02T10:00:00Z", 60)]);
+    expect(wordsFor("today", { ...story, today: github }).human).toBe(
+      "More than Anthony Fu. Less than Steve Yegge.",
+    );
+  });
+  test("compares an average day of lines without it", () => {
+    expect(comparedToday(written(0), 100, null)).toBeNull();
+    expect(comparedToday(written(0), 100, 12)).toBeNull();
+    // One day is held to a month here too.
+    expect(comparedToday(written(3000), 1, null)?.you).toEqual({
+      language: "TypeScript",
+      value: 100,
+    });
+    expect(comparedToday(written(1), 100, null)?.beaten).toBe(0);
+    const all = comparedToday(written(1e9), 100, null);
+    expect(all?.beaten).toBe(TODAY.length);
+    expect(all?.field[0]?.value).toBe((TODAY[0]?.lines ?? 0) / TODAY_DAYS);
+    const story = tell([sample("2026-03-02T10:00:00Z", 60)]);
+    expect(wordsFor("today", { ...story, today: all }).human).toContain("More than all 14");
+  });
 });
 
 describe("how cooked", () => {
@@ -93,21 +139,21 @@ describe("how cooked", () => {
     expect(LEGENDS.map((one) => one.lines)).toEqual(
       LEGENDS.map((one) => one.lines).toSorted((a, b) => a - b),
     );
-    expect(race({ lines: LEGEND_YEAR, commits: 0 }, 365)).toMatchObject({ legends: 1, beaten: 8 });
-    expect(race({ lines: LEGEND_YEAR / 5, commits: 0 }, 73)?.legends).toBeCloseTo(1);
+    expect(race(LEGEND_YEAR, 365)).toBe(1);
+    expect(race(LEGEND_YEAR / 5, 73)).toBeCloseTo(1);
   });
   test("one good day is held to a month", () => {
-    expect(race({ lines: 1000, commits: 0 }, 1)?.days).toBe(30);
+    expect(race(1000, 1)).toBe(race(1000, 30));
   });
   test("someone who doesn't code is held to a full-time job, not to engineers", () => {
     const story = tell([
       sample("2026-03-02T10:00:00Z", 60, {
         // A report in Word or Markdown has lines, but it isn't code.
-        written: { lines: 900, commits: 0, languages: { HTML: 40 } },
+        written: { lines: 900, languages: { HTML: 40 } },
       }),
       sample("2026-03-02T10:00:00Z", 120, { kind: "subagent", prompts: [] }),
     ]);
-    expect([story.legends, story.today]).toEqual([null, null]);
+    expect(story.today).toBeNull();
     // Three agent hours against 40 a week for 30 days.
     expect(story.cooked).toMatchObject({ basis: "hours", percent: 2 });
     for (const scene of scenesIn(story)) {
@@ -115,6 +161,11 @@ describe("how cooked", () => {
       expect(Object.values(card).join(" ")).not.toMatch(/engineer|code|debug|repo|commit/i);
     }
   });
+});
+
+test("the demo is a Slop Cannon", () => {
+  const { cooked } = demoStory();
+  expect(cooked).toMatchObject({ kind: "Slop Cannon", basis: "lines", language: "TypeScript" });
 });
 
 test("adds up words and swears, and prints swears masked", () => {
@@ -125,7 +176,7 @@ test("adds up words and swears, and prints swears masked", () => {
       }),
       sample("2026-03-03T10:00:00Z", 9, { spoken: { words: { why: 3 }, swears: { fuck: 2 } } }),
     ],
-    { year: 2026, timeZone: "UTC", name: "Ann" },
+    { year: 2026, timeZone: "UTC", name: "Ann", contributions: null },
   );
   expect(told?.words).toEqual({
     top: [
@@ -144,8 +195,8 @@ test("the word list holds each word once, and each fits on a card", () => {
 });
 
 test("puts numbers in human terms", () => {
-  expect(novels(120_000)).toBe("1 novel");
-  expect(novels(1_200_000)).toBe("10 novels");
+  expect(novels(120_000)).toBe("1 book");
+  expect(novels(1_200_000)).toBe("10 books");
   expect(typing(3_200 * 40)).toBe("1 week");
   expect(hoursAs(1)).toContain("0.5 movies");
   expect(hoursAs(411)).toContain("4 times");
@@ -157,7 +208,7 @@ describe("patch notes", () => {
     Array.from({ length: count }, () =>
       sample("2026-03-02T10:00:00Z", 50, {
         prompts: Array.from({ length: 10 }, (_, i) => at("2026-03-02T10:00:00Z") + i),
-        habits: { please: 0, thanks: 0, shouting: 0, interruptions, planned },
+        habits: { interruptions, planned },
       }),
     );
   test("says nothing from a handful of sessions", () => {
@@ -204,10 +255,11 @@ test("the server refuses fields and names it doesn't know", () => {
   for (const extra of [
     { spoken: { words: { acme: 1 }, swears: {} } },
     { cwd: "/work/acme" },
+    { spent: { acme: 60 } },
     { id: "acme-project" },
     { tools: { mcp__acme__run: 1 } },
-    { written: { lines: 1, commits: 1, languages: {}, files: ["a.ts"] } },
-    { written: { lines: 1, commits: 1, languages: { AcmeScript: 1 } } },
+    { written: { lines: 1, languages: {}, files: ["a.ts"] } },
+    { written: { lines: 1, languages: { AcmeScript: 1 } } },
     {
       usage: [
         {

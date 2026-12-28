@@ -26,15 +26,13 @@ export function hoursAs(hours: number): string {
   if (hours >= 24)
     return `That's every extended Lord of the Rings, ${of(hours / 12.1, "time")} through.`;
   if (hours >= 14) return "That's a flight from New York to Tokyo, with time for customs.";
-  if (hours >= 6) return `That's ${of(hours / 0.4, "anime episode")} without touching the remote.`;
+  // 90,000 words at 250 a minute.
+  if (hours >= 6) return `Long enough to read ${of(hours / 6, "novel")}, cover to cover.`;
   return `That's ${of(hours / 2, "movie")} back to back.`;
 }
 
-/** One session or one unattended run, in 24-minute episodes. */
-export const episodes = (seconds: number) => of(seconds / 1440, "anime episode");
-
 export const books = (tokens: number) => (tokens * WORDS_PER_TOKEN) / NOVEL;
-export const novels = (tokens: number) => of(books(tokens), "novel");
+export const novels = (tokens: number) => of(books(tokens), "book");
 export const warAndPeaces = (tokens: number) =>
   of((tokens * WORDS_PER_TOKEN) / WAR_AND_PEACE, "time");
 

@@ -7,8 +7,8 @@ import { type Bitmap, compose, grid } from "./scene.ts";
 export function posterFonts() {
   return [
     {
-      name: "Pixelify",
-      data: readFileSync(join(process.cwd(), "assets/fonts/arka/Pixelify.ttf")),
+      name: "Pantry",
+      data: readFileSync(join(process.cwd(), "assets/fonts/arka/PantrySquare-Bold.ttf")),
       weight: 700 as const,
     },
     {
@@ -99,6 +99,7 @@ function print(story: Story, requested: SceneId, tall: boolean) {
   const view = grid(width, height);
   const { cell } = view;
   const layout = scene ? compose(story, scene, view) : null;
+  const mark = layout?.mark;
   const picture = layout ? printArt(layout.art, width, height, cell) : null;
   return (
     <div
@@ -137,24 +138,45 @@ function print(story: Story, requested: SceneId, tall: boolean) {
       >
         <span
           style={{
-            fontFamily: "Pixelify",
+            fontFamily: "Pantry",
             fontWeight: 700,
             fontSize: tall ? 61 : 36,
+            ...(scene === "night" && !tall && { backgroundColor: "#fffdf6", padding: "0 8px" }),
             letterSpacing: -2,
           }}
         >
           vibewrapped
         </span>
-        <span style={{ fontSize: tall ? 29 : 20, backgroundColor: "#fffdf6", padding: "5px 10px" }}>
-          wrappedvibes.com
-        </span>
-        <span style={{ backgroundColor: "#fffdf6", fontSize: tall ? 31 : 21, padding: "5px 13px" }}>
+
+        <span style={{ backgroundColor: "#fffdf6", fontSize: tall ? 42 : 21, padding: "5px 13px" }}>
           {Array.from(story.name)
             .slice(0, tall ? 14 : 23)
             .join("")}{" "}
           · {story.year}
         </span>
       </div>
+      <span
+        style={{
+          position: "absolute",
+          right: tall ? 54 : 33,
+          bottom: tall ? 36 : 18,
+          fontSize: tall ? 42 : 21,
+          backgroundColor: "#fffdf6",
+          padding: "6px 12px",
+        }}
+      >
+        wrappedvibes.com
+      </span>
+      {mark && (
+        // biome-ignore lint/performance/noImgElement: Preserve the official mark at print resolution.
+        <img
+          alt=""
+          src={`data:image/png;base64,${readFileSync(join(process.cwd(), "public/art", `${mark.file}.png`)).toString("base64")}`}
+          width={mark.side * cell}
+          height={mark.side * cell}
+          style={{ position: "absolute", left: mark.x * cell, top: mark.y * cell }}
+        />
+      )}
       {layout?.text.map(({ value, size, bold, angle, x, y, color, width: w, align }) => (
         <div
           key={`${x}-${y}-${value}`}
@@ -169,11 +191,11 @@ function print(story: Story, requested: SceneId, tall: boolean) {
               align === "left" ? "flex-start" : align === "right" ? "flex-end" : "center",
             alignItems: "center",
             transform: `rotate(${angle}deg)`,
-            fontFamily: bold ? "Pixelify" : "Square",
+            fontFamily: bold ? "Pantry" : "Square",
             fontSize: size * cell,
             lineHeight: 1.05,
             fontWeight: bold ? 700 : 400,
-            letterSpacing: -size * cell * 0.03,
+            letterSpacing: -size * cell * (bold ? 0.018 : 0.025),
             color,
             textAlign: align,
           }}
@@ -190,16 +212,16 @@ function print(story: Story, requested: SceneId, tall: boolean) {
             left: (layout.cx - (tall ? 49 : 79)) * cell,
             top: (layout.y - (tall ? 53 : 86)) * cell,
             width: (tall ? 98 : 158) * cell,
-            fontSize: tall ? 25 : 14,
+            fontSize: tall ? 38 : 15,
             lineHeight: 1.14,
           }}
         >
-          {story.notes?.map(({ kind, title, evidence, advice }) => (
+          {story.notes?.slice(0, 3).map(({ kind, title, evidence, advice }) => (
             <div
               key={title}
               style={{ display: "flex", flexDirection: "column", marginBottom: tall ? 16 : 8 }}
             >
-              <span style={{ fontFamily: "Pixelify", fontWeight: 700, fontSize: tall ? 35 : 19 }}>
+              <span style={{ fontFamily: "Pantry", fontWeight: 700, fontSize: tall ? 44 : 19 }}>
                 {kind} · {title}
               </span>
               <span>{evidence}</span>
@@ -214,7 +236,7 @@ function print(story: Story, requested: SceneId, tall: boolean) {
             display: "flex",
             position: "absolute",
             left: tall ? 90 : 32,
-            bottom: tall ? 59 : 34,
+            bottom: tall ? 115 : 18,
             fontSize: tall ? 35 : 21,
             backgroundColor: "#fffdf6",
             padding: "6px 12px",

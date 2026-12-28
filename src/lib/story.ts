@@ -1,26 +1,23 @@
-import { workWeeksIn } from "./human.ts";
+import type { Activity } from "./activities.ts";
+import { books, workWeeksIn } from "./human.ts";
 import type { Language } from "./languages.ts";
-import { FEWEST_DAYS, type Race, race } from "./legends.ts";
-import type { Tool } from "./names.ts";
+import { FEWEST_DAYS, race } from "./legends.ts";
 import { type Note, patchNotes } from "./notes.ts";
 import { comparedToday, type Today } from "./today.ts";
 import { masked, type Swear } from "./vocabulary.ts";
-import type { SessionSample } from "./wire.ts";
+import type { SessionSample, Source } from "./wire.ts";
 
 export const SCENES = [
   "intro",
   "time",
+  "app",
   "main",
+  "spent",
   "books",
   "marathon",
   "night",
-  "tools",
   "swarm",
-  "cook",
-  "manners",
   "words",
-  "streak",
-  "legends",
   "today",
   "notes",
   "cooked",
@@ -28,23 +25,22 @@ export const SCENES = [
 export type SceneId = (typeof SCENES)[number];
 
 export const SCENE_NAMES: Record<SceneId, string> = {
-  intro: "Day one",
-  time: "Human hours",
-  main: "Your main",
-  books: "The library",
-  marathon: "The long one",
-  night: "Go to bed",
-  tools: "Tool tier list",
-  swarm: "Swarm it",
-  cook: "Let it cook",
-  manners: "Rage prompting",
-  words: "Your vocabulary",
-  streak: "Grass not found",
-  legends: "You vs. the legends",
-  today: "The current meta",
+  intro: "Your year",
+  time: "Minutes",
+  app: "Your top app",
+  main: "Your top models",
+  spent: "Where the time went",
+  books: "Slop produced",
+  marathon: "Longest session",
+  night: "Latest night",
+  swarm: "Most at once",
+  words: "Your top words",
+  today: "You vs. the metas",
   notes: "Patch notes",
   cooked: "How cooked",
 };
+
+export const APPS: Record<Source, string> = { "claude-code": "Claude", codex: "Codex" };
 
 export interface Day {
   date: string;
@@ -59,32 +55,28 @@ export interface Story {
   /** Every day from the first session to the last. A day off has no active time. */
   days: Day[];
   intro: { first: string; last: string } | null;
-  /** `agentHours` adds up every session and subagent, so it can exceed the clock. */
+  /**
+   * `minutes` is time on the clock with a session running, and every other minute on a card
+   * is a share of it. `agentHours` adds up all the agents, so it can exceed the clock.
+   */
   time: {
     sessions: number;
-    hours: number;
+    minutes: number;
     agentHours: number;
     activeDays: number;
     prompts: number;
   } | null;
-  main: { model: string; output: number; share: number }[] | null;
+  /** Most minutes first, here and in the next two. */
+  app: { app: Source; name: string; minutes: number; share: number }[] | null;
+  main: { model: string; minutes: number; share: number }[] | null;
+  spent: { activity: Activity | "Writing" | "Chatting"; minutes: number; share: number }[] | null;
   /** Tokens written and read. `cached` is the part of the reading that was a re-read. */
   books: { fresh: number; cached: number; output: number } | null;
-  marathon: { date: string; active: number; prompts: number } | null;
+  /** `output` is the tokens written in that one session. */
+  marathon: { date: string; active: number; prompts: number; output: number } | null;
   night: { hours: number[]; peakHour: number; latest: { date: string; minute: number } } | null;
-  tools: { tool: Tool; uses: number }[] | null;
   /** `together` is the most subagents ever running at once, `sessions` the most sessions. */
   swarm: { agents: number; together: number; sessions: number } | null;
-  /** The longest an agent kept working without a new prompt, in seconds. */
-  cook: { seconds: number } | null;
-  manners: {
-    interruptions: number;
-    shouting: number;
-    please: number;
-    thanks: number;
-    planned: number;
-    prompts: number;
-  } | null;
   /** Most used first. `favorite` is their most used swear, already masked for print. */
   words: {
     top: { word: string; count: number }[];
@@ -92,8 +84,6 @@ export interface Story {
     favorite: string | null;
     prompts: number;
   } | null;
-  streak: { days: number; first: string; last: string } | null;
-  legends: Race | null;
   /** Against people building with agents this year. It has no part in `cooked`. */
   today: Today | null;
   notes: Note[] | null;
@@ -104,6 +94,9 @@ export interface Story {
   cooked: {
     percent: number;
     basis: "lines" | "hours";
+    /** Lines added in an average day, days off included. */
+    lines: number;
+    language: Language | null;
     kind: string;
     line: string;
     evidence: { value: string; label: string }[];
@@ -111,8 +104,6 @@ export interface Story {
 }
 
 const DAY = 86_400;
-/** Anything shorter is a snack. */
-const COOK_SECONDS = 5 * 60;
 const LONG_SECONDS = 15 * 60;
 /** With fewer lines of code than this, someone isn't here to be ranked against engineers. */
 const CODER_LINES = 500;
@@ -180,24 +171,43 @@ function longestRunOf(dates: number[]): { days: number; first: number; last: num
   return best;
 }
 
-/** The longest the agent kept working in one session with no new prompt. */
-function longestAlone(sessions: SessionSample[]): number {
-  let longest = 0;
-  for (const session of sessions) {
-    let next = 0;
-    for (const [from, to] of session.active) {
-      let since = from;
-      while (next < session.prompts.length && (session.prompts[next] ?? 0) <= to) {
-        const at = session.prompts[next] ?? 0;
-        next += 1;
-        if (at < from) continue;
-        longest = Math.max(longest, at - since);
-        since = at;
-      }
-      longest = Math.max(longest, to - since);
-    }
+/** Seconds of wall clock for each session. Sessions running side by side split a moment evenly. */
+function sharesOf(sessions: SessionSample[]): number[] {
+  const shares = sessions.map(() => 0);
+  const edges = sessions
+    .flatMap(({ active }, i) =>
+      active.flatMap(([from, to]) => [
+        { at: from, i, opens: true },
+        { at: to, i, opens: false },
+      ]),
+    )
+    .toSorted((a, b) => a.at - b.at);
+  const open = new Set<number>();
+  let last = 0;
+  for (const { at, i, opens } of edges) {
+    for (const one of open) shares[one] = (shares[one] ?? 0) + (at - last) / open.size;
+    last = at;
+    if (opens) open.add(i);
+    else open.delete(i);
   }
-  return longest;
+  return shares;
+}
+
+/** Splits an amount in proportion to each part. */
+const split = <T>(amount: number, parts: [T, number][]): [T, number][] => {
+  const whole = sum(parts.map(([, part]) => part));
+  return whole > 0 ? parts.map(([name, part]) => [name, (amount * part) / whole]) : [];
+};
+
+/** Adds up seconds under the same name, most first, as minutes and a share of the total. */
+function minutesBy<T>(rows: [T, number][]): { name: T; minutes: number; share: number }[] {
+  const all = new Map<T, number>();
+  for (const [name, seconds] of rows) all.set(name, (all.get(name) ?? 0) + seconds);
+  const whole = sum([...all.values()]);
+  return [...all]
+    .filter(([, seconds]) => seconds >= 60)
+    .map(([name, seconds]) => ({ name, minutes: seconds / 60, share: seconds / whole }))
+    .toSorted((a, b) => b.minutes - a.minutes);
 }
 
 /** Adds up the same names across sessions, most first. */
@@ -212,19 +222,37 @@ const n = (value: number) => Math.round(value).toLocaleString("en-US");
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 const plural = (count: number, one: string, many = `${one}s`) => (count === 1 ? one : many);
 
+interface Habits {
+  nightShare: number;
+  interruptions: number;
+  streak: number;
+}
+
 /** Names the habit that stands out most. Each score is 1 when the habit is already strong. */
 function classify(
   story: Story,
-  nightShare: number,
-): Omit<NonNullable<Story["cooked"]>, "percent" | "basis"> | null {
-  const { time, marathon, night, swarm, manners, streak } = story;
+  { nightShare, interruptions, streak }: Habits,
+): { kind: string; line: string; evidence: { value: string; label: string }[] } | null {
+  const { time, marathon, night, swarm, books: slop } = story;
   if (!time) return null;
   const span = story.days.length;
   const longest = (marathon?.active ?? 0) / 3600;
-  const hours = { value: n(time.hours), label: "hours with an agent running" };
+  const hours = { value: n(time.minutes / 60), label: "hours with an agent running" };
   const daily = time.prompts / time.activeDays;
-  const steering = (manners?.interruptions ?? 0) / Math.max(1, time.prompts);
+  const steering = interruptions / Math.max(1, time.prompts);
+  const written = slop?.output ?? 0;
   const kinds = [
+    {
+      // Four books a day.
+      score: books(written / time.activeDays) / 4,
+      kind: "Slop Cannon",
+      line: "Fires out books nobody asked for. Reads none of them.",
+      evidence: [
+        { value: n(books(written)), label: "books’ worth of output" },
+        { value: n(books(written / time.activeDays)), label: "on an average active day" },
+        hours,
+      ],
+    },
     {
       score: nightShare / 0.35,
       kind: "Goblin Hours",
@@ -260,7 +288,7 @@ function classify(
       kind: "Rage Prompter",
       line: "Watches every token, and slams the brakes the second it drifts.",
       evidence: [
-        { value: n(manners?.interruptions ?? 0), label: "interruptions" },
+        { value: n(interruptions), label: "interruptions" },
         { value: percent(steering), label: "of prompts, cut short" },
         hours,
       ],
@@ -271,7 +299,7 @@ function classify(
       line: "No single dramatic day. Just no days off.",
       evidence: [
         { value: percent(time.activeDays / span), label: "of days had a session" },
-        { value: n(streak?.days ?? 0), label: `${plural(streak?.days ?? 0, "day")} in a row` },
+        { value: n(streak), label: `${plural(streak, "day")} in a row` },
         hours,
       ],
     },
@@ -307,7 +335,12 @@ export function clockTime(minute: number): string {
 
 export function tellStory(
   samples: SessionSample[],
-  { year, timeZone, name }: { year: number; timeZone: string; name: string },
+  {
+    year,
+    timeZone,
+    name,
+    contributions,
+  }: { year: number; timeZone: string; name: string; contributions: number | null },
 ): Story | null {
   const sessions = samples.filter((sample) => sample.kind === "session");
   const subagents = samples.filter((sample) => sample.kind === "subagent");
@@ -332,17 +365,15 @@ export function tellStory(
     if (!activeByDay.has(day)) activeByDay.set(day, 60);
   }
 
-  const outputByModel = new Map<string, number>();
   const outputByDay = new Map<number, Map<string, number>>();
   const usage = samples.flatMap((sample) => sample.usage);
   for (const row of usage) {
-    outputByModel.set(row.model, (outputByModel.get(row.model) ?? 0) + row.output);
     const day = dayNumberOf(row.day);
     const models = outputByDay.get(day) ?? new Map<string, number>();
     models.set(row.model, (models.get(row.model) ?? 0) + row.output);
     outputByDay.set(day, models);
   }
-  const output = sum([...outputByModel.values()]);
+  const output = sum(usage.map((row) => row.output));
 
   const activeDays = [...activeByDay.keys()].toSorted((a, b) => a - b);
   const firstDay = activeDays[0] ?? 0;
@@ -371,24 +402,10 @@ export function tellStory(
     .map((session) => ({ session, active: sum(session.active.map(([from, to]) => to - from)) }))
     .reduce((a, b) => (b.active > a.active ? b : a));
 
-  const uses = new Map<Tool, number>();
-  for (const sample of samples)
-    for (const [tool, count] of Object.entries(sample.tools))
-      uses.set(tool as Tool, (uses.get(tool as Tool) ?? 0) + (count ?? 0));
-  const fossils = [...uses]
-    .filter(([tool]) => tool !== "Other")
-    .map(([tool, count]) => ({ tool, uses: count }))
-    .toSorted((a, b) => b.uses - a.uses)
-    .slice(0, 6);
-
-  const habit = (key: keyof SessionSample["habits"]) =>
-    sum(sessions.map((session) => session.habits[key]));
   const top = ranked(sessions.map((session) => session.spoken.words));
   const swears = ranked(sessions.map((session) => session.spoken.swears));
   const seam = longestRunOf(activeDays);
   const peak = mostAtOnce(sessions.flatMap((session) => session.active));
-
-  const alone = longestAlone(sessions);
 
   const notes = patchNotes(samples, {
     hourOf: (at) => Math.floor((local(at) % DAY) / 3600),
@@ -399,12 +416,27 @@ export function tellStory(
   const languages: Partial<Record<Language, number>> = {};
   for (const [language, lines] of written.flatMap((one) => Object.entries(one.languages)))
     languages[language as Language] = (languages[language as Language] ?? 0) + lines;
-  const total = {
-    lines: sum(written.map((one) => one.lines)),
-    commits: sum(written.map((one) => one.commits)),
-  };
+  const lines = sum(written.map((one) => one.lines));
   const codes = sum(Object.values(languages)) >= CODER_LINES;
-  const legends = codes ? race(total, days.length) : null;
+  const legends = codes ? race(lines, days.length) : null;
+  const today = comparedToday({ lines: codes ? lines : 0, languages }, days.length, contributions);
+
+  const shares = sharesOf(sessions);
+  const each = <T>(parts: (one: SessionSample) => [T, number][]) =>
+    minutesBy(sessions.flatMap((one, i) => split(shares[i] ?? 0, parts(one))));
+  const apps = each((one) => [[one.source, 1]]);
+  const models = each((one) => one.usage.map((row) => [row.model, row.output]));
+  const activities = each<Activity | "Writing" | "Chatting">((one) => {
+    const parts = Object.entries(one.spent).map(
+      ([name, seconds]): [Activity | "Writing", number] => [
+        name === "Coding" && !codes ? "Writing" : (name as Activity),
+        seconds,
+      ],
+    );
+    const active = sum(one.active.map(([from, to]) => to - from));
+    return [...parts, ["Chatting", Math.max(0, active - sum(parts.map(([, s]) => s)))]];
+  });
+
   const agentHours =
     sum([...sessions, ...subagents].flatMap((one) => one.active.map(([a, b]) => b - a))) / 3600;
 
@@ -415,17 +447,19 @@ export function tellStory(
     intro: { first: dateOf(firstDay), last: dateOf(lastDay) },
     time: {
       sessions: sessions.length,
-      hours: sum([...activeByDay.values()]) / 3600,
+      minutes: sum([...activeByDay.values()]) / 60,
       agentHours,
       activeDays: activeDays.length,
       prompts: prompts.length,
     },
-    main:
-      output > 0
-        ? [...outputByModel]
-            .map(([model, tokens]) => ({ model, output: tokens, share: tokens / output }))
-            .filter((row) => row.output > 0)
-            .toSorted((a, b) => b.output - a.output)
+    app:
+      apps.length > 0
+        ? apps.map(({ name: app, ...rest }) => ({ app, name: APPS[app], ...rest }))
+        : null,
+    main: models.length > 0 ? models.map(({ name: model, ...rest }) => ({ model, ...rest })) : null,
+    spent:
+      activities.length > 0
+        ? activities.map(({ name: activity, ...rest }) => ({ activity, ...rest }))
         : null,
     marathon:
       longest.active >= LONG_SECONDS
@@ -433,6 +467,7 @@ export function tellStory(
             date: dateOf(Math.floor(local(longest.session.start) / DAY)),
             active: longest.active,
             prompts: longest.session.prompts.length,
+            output: sum(longest.session.usage.map((row) => row.output)),
           }
         : null,
     night:
@@ -446,25 +481,12 @@ export function tellStory(
               minute: Math.floor((latest % DAY) / 60),
             },
           },
-    tools: fossils.length > 0 ? fossils : null,
     swarm:
       subagents.length > 0 || peak > 1
         ? {
             agents: subagents.length,
             together: mostAtOnce(subagents.flatMap((agent) => agent.active)),
             sessions: peak,
-          }
-        : null,
-    cook: alone >= COOK_SECONDS ? { seconds: alone } : null,
-    manners:
-      prompts.length > 0
-        ? {
-            interruptions: habit("interruptions"),
-            shouting: habit("shouting"),
-            please: habit("please"),
-            thanks: habit("thanks"),
-            planned: habit("planned"),
-            prompts: prompts.length,
           }
         : null,
     words:
@@ -476,10 +498,6 @@ export function tellStory(
             prompts: prompts.length,
           }
         : null,
-    streak:
-      seam && seam.days > 1
-        ? { days: seam.days, first: dateOf(seam.first), last: dateOf(seam.last) }
-        : null,
     books:
       output > 0
         ? {
@@ -488,22 +506,25 @@ export function tellStory(
             output,
           }
         : null,
-    legends,
-    today: codes ? comparedToday({ ...total, languages }, days.length) : null,
+    today,
     notes: notes.length > 0 ? notes : null,
     cooked: null,
   };
-  const night = sum([...hours.slice(22), ...hours.slice(0, 5)]) / Math.max(1, prompts.length);
-  const type = classify(story, night);
+  const nightly = sum([...hours.slice(22), ...hours.slice(0, 5)]);
+  const type = classify(story, {
+    nightShare: nightly / Math.max(1, prompts.length),
+    interruptions: sum(sessions.map((session) => session.habits.interruptions)),
+    streak: seam?.days ?? 0,
+  });
+  const record = Math.max(FEWEST_DAYS, days.length);
   return {
     ...story,
     cooked: type && {
       ...type,
       basis: legends ? "lines" : "hours",
-      percent: Math.round(
-        (legends?.legends ?? workWeeksIn(agentHours) / (Math.max(FEWEST_DAYS, days.length) / 7)) *
-          100,
-      ),
+      lines: lines / record,
+      language: (ranked([languages])[0]?.[0] as Language | undefined) ?? null,
+      percent: Math.round((legends ?? workWeeksIn(agentHours) / (record / 7)) * 100),
     },
   };
 }

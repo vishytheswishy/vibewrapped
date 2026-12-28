@@ -1,3 +1,4 @@
+import type { Activity } from "./activities.ts";
 import type { Tool } from "./names.ts";
 import { type Story, tellStory } from "./story.ts";
 import type { SessionSample } from "./wire.ts";
@@ -50,7 +51,7 @@ export function demoSamples(): SessionSample[] {
       ).toSorted((a, b) => a - b);
       const plans = roll() < 0.4;
       const model = roll() < 0.16 ? (SIDE[Math.floor(roll() * SIDE.length)] ?? main) : main;
-      const output = Math.round(length * between(14, 38));
+      const output = Math.round(length * between(70, 190));
       const usage = [
         {
           day: new Date((newYear + day * 86_400) * 1000).toISOString().slice(0, 10),
@@ -72,6 +73,15 @@ export function demoSamples(): SessionSample[] {
         MCP: many(0.11),
         Planning: many(0.04),
       };
+      const slice = (share: number) => Math.round(length * share * between(0.6, 1.2));
+      const spent: Partial<Record<Activity, number>> = {
+        Coding: slice(0.36),
+        Testing: slice(0.17),
+        Research: slice(0.11),
+        Reading: slice(0.1),
+        Productivity: slice(0.07),
+        Shipping: slice(0.04),
+      };
       const lines = Math.round((tools.Edit ?? 0) * between(4, 13));
       samples.push({
         source: model.startsWith("GPT") ? "codex" : "claude-code",
@@ -83,15 +93,12 @@ export function demoSamples(): SessionSample[] {
         prompts,
         usage,
         tools,
+        spent,
         written: {
           lines,
-          commits: many(0.03),
           languages: { TypeScript: Math.round(lines * 0.7), Rust: Math.round(lines * 0.1) },
         },
         habits: {
-          please: prompts.filter(() => roll() < 0.18).length,
-          thanks: prompts.filter(() => roll() < 0.03).length,
-          shouting: prompts.filter(() => roll() < 0.004).length,
           interruptions: prompts.filter(() => roll() < (plans ? 0.02 : 0.05) * (late ? 1.7 : 1))
             .length,
           planned: plans ? Math.ceil(prompts.length * 0.2) : 0,
@@ -111,7 +118,7 @@ export function demoSamples(): SessionSample[] {
         },
       });
       const zerg = day === 304 && s === 0;
-      const helpers = zerg ? 128 : roll() < 0.3 ? Math.ceil(between(1, crunch ? 6 : 3)) : 0;
+      const helpers = zerg ? 96 : roll() < 0.3 ? Math.ceil(between(1, crunch ? 6 : 3)) : 0;
       for (let h = 0; h < helpers; h += 1) {
         const from = Math.round(start + roll() * (zerg ? 500 : length * 0.6));
         const to = Math.round(from + between(zerg ? 500 : 90, 900));
@@ -124,9 +131,10 @@ export function demoSamples(): SessionSample[] {
           active: [[from, to]],
           prompts: [],
           usage: [],
-          written: { lines: 0, commits: 0, languages: {} },
+          written: { lines: 0, languages: {} },
           tools: { Read: Math.round(between(4, 30)), Search: Math.round(between(2, 18)) },
-          habits: { please: 0, thanks: 0, shouting: 0, interruptions: 0, planned: 0 },
+          spent: {},
+          habits: { interruptions: 0, planned: 0 },
           spoken: { words: {}, swears: {} },
         });
       }
@@ -136,4 +144,9 @@ export function demoSamples(): SessionSample[] {
 }
 
 export const demoStory = (): Story =>
-  tellStory(demoSamples(), { year: 2026, timeZone: "UTC", name: "Demo Goblin" }) as Story;
+  tellStory(demoSamples(), {
+    year: 2026,
+    timeZone: "UTC",
+    name: "Demo Goblin",
+    contributions: 6_120,
+  }) as Story;

@@ -1,10 +1,17 @@
 import { GeistPixelSquare } from "geist/font/pixel/square";
-import "@fontsource/pixelify-sans/latin-700.css";
 import type { Metadata, Viewport } from "next";
+import localFont from "next/font/local";
 
 import type { ReactNode } from "react";
 import { SITE_URL } from "../lib/site.ts";
+import { Credit, Logo } from "../ui/Logo.tsx";
 import "./globals.css";
+
+const title = localFont({
+  src: "../../assets/fonts/arka/PantrySquare-Bold.ttf",
+  weight: "700",
+  variable: "--font-pantry-square",
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -20,8 +27,14 @@ export const viewport: Viewport = {
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={GeistPixelSquare.variable}>
-      <body>{children}</body>
+    <html lang="en" className={`${GeistPixelSquare.variable} ${title.variable}`}>
+      <body>
+        <header className="site-header">
+          <Logo />
+          <Credit />
+        </header>
+        {children}
+      </body>
     </html>
   );
 }

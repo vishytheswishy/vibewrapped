@@ -12,7 +12,7 @@ export interface Note {
   advice?: string;
 }
 
-const MOST = { buff: 2, nerf: 3 };
+const MOST = { buff: 1, nerf: 2 };
 const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0);
 const percent = (value: number) =>
   value > 0 && value < 0.01 ? "under 1%" : `${Math.round(value * 100)}%`;

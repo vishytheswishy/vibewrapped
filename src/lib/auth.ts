@@ -6,6 +6,7 @@ import { headers } from "next/headers";
 import { cache } from "react";
 import { db } from "../db/index.ts";
 import * as schema from "../db/schema.ts";
+import { githubYear } from "./github.ts";
 import { SITE_URL } from "./site.ts";
 
 const env = process.env;
@@ -22,9 +23,18 @@ export const providers = [
 ].filter((provider) => provider !== undefined);
 export type Provider = (typeof providers)[number];
 
-/** Signing in is all the site needs a provider for, so the keys it hands over aren't kept. */
-const withoutKeys = async <T extends object>(account: T) => ({
-  data: { ...account, accessToken: null, refreshToken: null, idToken: null },
+/**
+ * Signing in is all the site needs a provider for, so the keys it hands over aren't kept.
+ * GitHub's is used once first, for this year's contributions. Its keys start with "gho_".
+ */
+const withoutKeys = async <T extends { accessToken?: string | null }>(account: T) => ({
+  data: {
+    ...account,
+    ...(account.accessToken?.startsWith("gho_") && (await githubYear(account.accessToken))),
+    accessToken: null,
+    refreshToken: null,
+    idToken: null,
+  },
 });
 
 export const auth = betterAuth({
@@ -33,7 +43,13 @@ export const auth = betterAuth({
   database: drizzleAdapter(db, { provider: "pg", schema }),
   socialProviders: { ...(github && { github }), ...(google && { google }) },
   user: { deleteUser: { enabled: true } },
-  account: { accountLinking: { enabled: true, allowDifferentEmails: true } },
+  account: {
+    accountLinking: { enabled: true, allowDifferentEmails: true },
+    additionalFields: {
+      login: { type: "string", required: false, input: false },
+      contributions: { type: "number", required: false, input: false },
+    },
+  },
   databaseHooks: {
     account: { create: { before: withoutKeys }, update: { before: withoutKeys } },
   },

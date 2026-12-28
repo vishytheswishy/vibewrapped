@@ -1,6 +1,6 @@
 import { clockTime, type SceneId, type Story } from "../lib/story.ts";
 import { doneness } from "./palette.ts";
-import { n, percent, TIERS, wordsFor } from "./words.ts";
+import { n, wordsFor } from "./words.ts";
 
 // Positions and crops live in the original render's integer cells. Both the
 // interactive story and the server-side print renderer consume this list.
@@ -29,6 +29,7 @@ export type Caption = {
   align: "left" | "center" | "right";
   color: string;
   angle: number;
+  login?: string;
 };
 export function grid(width: number, height: number) {
   const wide = width / height >= 1.13;
@@ -51,28 +52,57 @@ export type Grid = ReturnType<typeof grid>;
 export const levels = ["raw", "medium", "well done", "charred", "ash"];
 export function plate(scene: SceneId, story: Story, wide: boolean) {
   const level = doneness(story.cooked?.percent ?? null);
+  // The filenames describe the original Blender sets. Reuse the same
+  // still and motion strip together when the data on a set changes.
+  const sets: Partial<Record<SceneId, string>> = {
+    app: "main",
+    main: "today",
+    spent: "tools",
+    today: "legends",
+  };
+  const room = sets[scene] ?? scene;
   return (
-    scene +
+    room +
     (wide ? "-wide" : "-tall") +
     (scene === "cooked" ? `-${levels.indexOf(level ?? "raw")}` : "")
   );
 }
-const sizes = [56, 52, 48, 44, 40, 36, 32, 28, 24, 20, 16, 14, 12, 10, 8];
+const sizes = [56, 52, 48, 44, 40, 36, 32, 28, 24, 20, 16, 14];
 const glyphs = "0123456789%.,:×ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 function advance(c: string) {
-  if (c === "1" || c === "I") return 0.69;
+  if (c === "1" || c === "I") return 0.77;
   if (c === "%") return 1.36;
-  if (".,:'".includes(c)) return 0.43;
+  if (".,:'".includes(c)) return 0.48;
   if (c === " ") return 0.15;
+  if ("CGOQ".includes(c)) return 1.12;
   if (c === "M" || c === "W") return 1.26;
   if (c === "h" || c === "a" || c === "n") return 0.49;
   if (c === "i") return 0.24;
   if (c === "m" || c === "p") return 0.64;
-  return 0.98;
+  return 1.035;
 }
+const modelMarks = new Map([
+  ["Claude", "claude"],
+  ["GPT", "openai"],
+  ["Gemini", "gemini"],
+  ["Grok", "grok"],
+  ["Kimi", "kimi"],
+  ["GLM", "glm"],
+  ["Qwen", "qwen"],
+  ["DeepSeek", "deepseek"],
+  ["Mistral", "mistral"],
+]);
+const narrowDrawers = new Map([
+  ["Running things", "Running"],
+  ["Managing agents", "Agents"],
+  ["Everything else", "Other"],
+  ["Productivity", "Apps"],
+]);
 const ink = "#2a2233";
 export function compose(story: Story, scene: SceneId, view: Grid, actions = false) {
   const { w, h, wide, cell } = view;
+  const compact = !wide && cell === 2;
+  const safeTop = 80 / cell;
   const art: Bitmap[] = [],
     text: Caption[] = [];
   const copy = wordsFor(scene, story);
@@ -115,6 +145,7 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
     align: Caption["align"] = "center",
     color = ink,
     angle = 0,
+    login?: string,
   ) {
     if (value)
       text.push({
@@ -122,15 +153,16 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
         x,
         y,
         width,
-        size: Math.max(14 / cell, size),
+        size: Math.max(15 / cell, size),
         bold,
         delay,
         align,
         color,
         angle,
+        login,
       });
   }
-  const reverse = wide && ["time", "marathon", "words", "today", "night"].includes(scene);
+  const reverse = wide && ["time", "marathon", "words", "main", "night"].includes(scene);
   const cx = Math.round(w * (wide ? (reverse ? 0.282 : 0.718) : 0.5)),
     cy = Math.round(h * 0.5);
   const left = wide ? Math.round(w * (reverse ? 0.766 : 0.234)) : cx;
@@ -140,36 +172,32 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
   const noteY = wide
     ? h * 0.708
     : Math.min(h * 0.799, h - ((actions ? 122 : 61) / cell + (w >= 147 ? 29 : 22)));
-  const mode = wide ? "wide" : "tall";
+  let mark: { file: string; x: number; y: number; side: number } | undefined;
   let y = cy;
-  if (scene === "main") y += wide ? -31 : -20;
+  if (scene === "app") y += wide ? 0 : 4;
   if (scene === "intro" || scene === "time") y += wide ? 0 : -5;
   if (scene === "night") y += wide ? 0 : 2;
-  if (scene === "tools") y += wide ? 0 : 4;
+  if (scene === "spent") y += wide ? 0 : compact ? 11 : 4;
   if (scene === "words") y += wide ? -33 : -5;
-  if (scene === "today") y += wide ? 47 : 31;
-  if (scene === "streak") y += 7;
-  if (scene === "legends") y += wide ? 42 : 25;
-  if (scene === "notes") y += wide ? 0 : 10;
+  if (scene === "main") y += (story.main?.length ?? 0) > 1 ? (wide ? 47 : 30) : 0;
+  if (scene === "today") y += wide ? 42 : 25;
+  if (scene === "notes") y += wide ? 0 : compact ? 17 : 10;
   if (scene === "marathon") y += wide ? 0 : -49;
-  const x = scene === "manners" && wide ? cx - 24 : cx;
   const bg = image(
     plate(scene, story, wide),
-    x - (wide ? (reverse ? 260 : 460) : 140),
-    y - (wide ? 230 : 210),
+    cx - (wide ? (reverse ? 260 : 460) : 140),
+    y - (wide ? 230 : 210) + (scene === "today" ? (wide ? 48 : 32) : 0),
     wide ? 720 : 280,
     wide ? 460 : 420,
   );
   bg.x = Math.min(0, Math.max(w - bg.w, bg.x));
   bg.y = Math.min(0, Math.max(h - bg.h, bg.y));
-  const baseX = bg.x + (wide ? (reverse ? 260 : 460) : 140),
-    baseY = bg.y + (wide ? 230 : 210);
   function magnets(value: string, center: number, at: number, width: number, max: number) {
     const chars = Array.from(value);
     const fit = Math.min(max, width / chars.reduce((sum, c) => sum + advance(c), 0));
-    const s = sizes.find((v) => v <= fit + 0.45) ?? 8;
-    if (fit < 7.5) {
-      say(value, center, at, width, Math.min(max * 1.3, fit * 1.56), true, 0.59);
+    const s = sizes.find((v) => v <= fit + 0.45) ?? 14;
+    if (fit < 13.55) {
+      say(value, center, at, width, Math.min(max * 1.3, fit * 1.42), true, 0.59);
       return Math.ceil(fit);
     }
     const slot = s * 1.5;
@@ -247,78 +275,145 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
     at = wide ? h * 0.34 : h * 0.213,
     max = wide ? 56 : 32,
   ) {
+    if (compact && at < h * 0.3) at = Math.max(at, safeTop + max / 2 + 12);
     const size = magnets(value, left, at, span, max);
-    const lines = setup.length > 28 ? 2 : 1;
+    const twoLines = setup.length > 34;
     say(
       setup,
       left,
-      at - size * 0.53 - head * (lines === 2 ? 1.34 : 1.03),
+      Math.max(safeTop, at - size * 0.53 - head * (twoLines ? 1.48 : 1.03)),
       span,
-      scene === "today" || scene === "legends" ? head * 0.84 : head,
+      Math.min(head, (span * (twoLines ? 2.8 : 1.66)) / setup.length),
       true,
     );
     say(
       measure,
       left,
-      at + size * 0.66 + mid * (scene === "streak" ? 0.61 : 0.97),
+      at + size * 0.66 + mid * 0.97,
       span,
       mid,
       scene === "cooked" || scene === "books",
       1.06,
     );
   }
-  function title(value: string, at = wide ? h * 0.33 : h * 0.199) {
-    say(setup, left, at - (wide ? 34 : 19), span, head * 0.94, true);
-    say(value, left, at, span, Math.min(wide ? 27 : 16, (span * 1.71) / value.length), true, 0.52);
+  // Fit the mark and title as a single centered line in both renderers.
+  function branded(value: string, file: string, at: number, max: number) {
+    const ems = Array.from(value).reduce(
+      (width, c) =>
+        width +
+        (c === "."
+          ? 0.22
+          : " iflt".includes(c)
+            ? 0.4
+            : "mw".includes(c)
+              ? 0.8
+              : /[A-Z0-9]/.test(c)
+                ? 0.665
+                : 0.566),
+      0,
+    );
+    const size = Math.min(max, span / (ems + 1.37));
+    const side = size * 1.07;
+    const x = left - (size * (ems + 1.32)) / 2;
+    mark = { file, x, y: at - side / 2, side };
+    say(value, x + size * 1.32, at, size * (ems + 0.16), size, true, 0.52, "left");
+  }
+  function title(value: string, at = wide ? h * 0.33 : h * 0.199, file?: string) {
+    if (compact) at = Math.max(at, safeTop + 17);
+    say(
+      setup,
+      left,
+      at - (wide ? 34 : 17),
+      span,
+      Math.min(head, (span * 1.67) / setup.length),
+      true,
+    );
+    if (file) branded(value, file, at, wide ? 27 : 16);
+    else
+      say(
+        value,
+        left,
+        at,
+        span,
+        Math.min(wide ? 27 : 16, (span * 1.71) / value.length),
+        true,
+        0.52,
+      );
     say(unit, left, at + (wide ? 29 : 17), span, mid, false, 1.03);
   }
   switch (scene) {
     case "intro": {
       const [month, day] = big.split(" ");
-      say(setup, left, wide ? h * 0.236 : h * 0.193, span, head * 1.2, true);
+      if (wide) {
+        const [before, after] = setup.split(unit);
+        say(before?.trim() ?? setup, left, h * 0.206, span, head * 1.3, true);
+        magnets(unit, left, h * 0.37, span, 46);
+        say(after?.trim() ?? "", left, h * 0.536, span, head * 1.3, true, 0.9);
+      } else say(setup, left, h * 0.193, span, head * 1.2, true);
       magnets(day ?? big, cx, y + (wide ? 14 : 6), wide ? 145 : 71, wide ? 56 : 32);
       say(month ?? "", cx, y - (wide ? 64 : 28), wide ? 195 : 86, wide ? 20 : 10, true, 0.34);
       say(unit, cx, y + (wide ? 67 : 30), wide ? 120 : 54, wide ? 15 : 8, true, 1);
-      if (wide) magnets(unit, left, h * 0.392, span, 46);
-      note(human, "", "cooked");
+      note("", human, "cooked");
       break;
     }
     case "time": {
-      say(setup, left, wide ? h * 0.24 : h * 0.178, span, head * 1.17, true);
-      const s = magnets(big, cx, y + (wide ? 10 : 5), wide ? 122 : 61, wide ? 44 : 24);
-      say(unit, cx, y + (wide ? 15 : 7) + s * 0.79, wide ? 88 : 48, wide ? 13 : 7, true, 0.97);
-      if (wide && story.time)
-        say(`Across ${n(story.time.sessions)} sessions`, left, h * 0.427, span, 12, false, 1);
+      say(
+        setup,
+        left,
+        wide ? h * 0.36 : h * 0.185,
+        span,
+        Math.min(head * 1.17, (span * 1.65) / setup.length),
+        true,
+      );
+      const s = magnets(big, cx, y + (wide ? 4 : 2), wide ? 158 : 77, wide ? 44 : 24);
+      say(unit, cx, y + (wide ? 15 : 7) + s * 0.79, wide ? 137 : 69, wide ? 13 : 7, true, 0.97);
       note("", human, "cook");
       break;
     }
-    case "main": {
-      title(big, wide ? h * 0.337 : h * 0.196);
-      story.main?.slice(0, 3).forEach((m, i) => {
-        const at = y + (wide ? 104 : 47) + i * (wide ? 16 : 10);
-        const len = wide ? 194 : 102;
-        say(
-          m.model.length > 29 ? `${m.model.slice(0, 28)}…` : m.model,
-          cx - len / 2,
-          at,
-          len * 0.83,
-          Math.min(wide ? 9 : 6.2, (len * 1.45) / m.model.length),
-          true,
-          0.88 + i * 0.16,
-          "left",
-        );
-        say(
-          percent(m.share),
-          cx + len / 2,
-          at,
-          len * 0.22,
-          wide ? 9 : 6.1,
-          true,
-          0.88 + i * 0.16,
-          "right",
-        );
-      });
+    case "app": {
+      const at = wide ? h * 0.34 : h * 0.22;
+      const size = wide ? 30 : 18;
+      say(setup, left, at - size * 1.19, span, Math.min(head, (span * 1.65) / setup.length), true);
+      branded(big, story.app?.[0]?.app === "codex" ? "codex" : "claude", at, size);
+      say(unit, left, at + size * 1.15, span, mid, false, 1.03);
       note("", human, "cooked");
+      break;
+    }
+    case "main": {
+      title(big, wide ? h * 0.34 : h * 0.185, modelMarks.get(big.split(" ")[0] ?? ""));
+      const len = wide ? 208 : Math.min(compact ? 145 : 111, w - 11);
+      const rest = story.main?.slice(1, 5) ?? [];
+      if (rest.length) {
+        const start = y - (wide ? 131 : compact ? 70 : 65);
+        const step = wide ? 26 : 13;
+        say(human, cx, start - step, len, wide ? 9.5 : 6.1, false, 0.76);
+        rest.forEach(({ model, minutes }, i) => {
+          const at = start + i * step;
+          const delay = 0.85 + i * 0.115;
+          const font = wide ? 10.7 : 6.35;
+          say(String(i + 2), cx - len / 2, at, len * 0.08, font, true, delay, "left", "#863415");
+          say(
+            model,
+            cx - len * 0.413,
+            at,
+            len * 0.665,
+            Math.min(font, (len * 1.08) / model.length),
+            true,
+            delay,
+            "left",
+          );
+          say(
+            `${n(minutes)} min`,
+            cx + len / 2,
+            at,
+            len * 0.32,
+            Math.min(font, (len * 0.55) / (n(minutes).length + 4)),
+            true,
+            delay,
+            "right",
+          );
+        });
+      } else note("", human, "books");
       break;
     }
     case "books": {
@@ -334,7 +429,11 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
       break;
     }
     case "night": {
-      headline(big, unit, wide ? h * 0.34 : h * 0.2, wide ? 42 : 22);
+      if (compact && h < 310) {
+        say(setup, left, safeTop, span, head, true);
+        magnets(big, left, safeTop + 16, span, 16);
+        say(unit, left, safeTop + 33, span, mid, false, 1.06);
+      } else headline(big, unit, wide ? h * 0.34 : h * 0.2, wide ? 42 : 22);
       if (story.night) {
         const { hours, peakHour } = story.night;
         const peak = Math.max(...hours, 1);
@@ -371,13 +470,27 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
             0.76,
           );
         });
+        const labelX = cx - (wide ? 46 : 22);
+        const labelY = y - (wide ? 42 : 18);
+        const labelWidth = wide ? 128 : 64;
         say(
-          `${n(peak)} prompts at ${clockTime(peakHour * 60)}`,
-          cx - (wide ? 46 : 22),
-          y - (wide ? 42 : 18),
-          wide ? 137 : 66,
-          wide ? 9 : 5.25,
+          `${n(peak)} prompts`,
+          labelX,
+          labelY - (wide ? 7 : 4),
+          labelWidth,
+          wide ? 11 : 6,
           true,
+          0.7,
+          "center",
+          "#fffdf6",
+        );
+        say(
+          `at ${clockTime(peakHour * 60)}`,
+          labelX,
+          labelY + (wide ? 6 : 4),
+          labelWidth,
+          wide ? 9 : 5.25,
+          false,
           0.7,
           "center",
           "#fffdf6",
@@ -386,14 +499,34 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
       note("", human, "books", wide ? noteY : noteY + 4);
       break;
     }
-    case "tools": {
+    case "spent": {
       title(big, wide ? h * 0.32 : h * 0.171);
-      story.tools?.slice(0, 6).forEach(({ tool, uses }, i) => {
-        const q = wide ? 24 : 12;
-        const ty = y + (-1.86 + i * 1.09) * q;
-        say(TIERS[i] ?? "", cx - 2.78 * q, ty, q * 0.55, 0.65 * q, true, 0.55 + i * 0.13);
-        say(tool, cx - 2.24 * q, ty, 3.3 * q, 0.526 * q, false, 0.55 + i * 0.13, "left");
-        say(n(uses), cx + 2.88 * q, ty, 2.27 * q, 0.505 * q, false, 0.55 + i * 0.13, "right");
+      const q = wide ? 24 : 12;
+      const drawer = (row: number, label: string, minutes: string) => {
+        const at = y + (-1.86 + row * 1.09) * q;
+        const delay = 0.55 + row * 0.105;
+        const side = cx - 2.93 * q;
+        if (compact) {
+          say(narrowDrawers.get(label) ?? label, side, at, q * 3.3, 7.5, !row, delay, "left");
+          say(minutes, cx + 2.98 * q, at, q * 2.65, 7.5, !row, delay, "right");
+          return;
+        }
+        if (row) say(String(row), side, at, q * 0.45, q * 0.47, true, delay, "left", "#863415");
+        say(
+          label,
+          side + (row ? q * 0.44 : 0),
+          at,
+          3.82 * q,
+          Math.min(0.49, 6.8 / label.length) * q,
+          !row,
+          delay,
+          "left",
+        );
+        say(minutes, cx + 2.98 * q, at, 1.98 * q, 0.46 * q, !row, delay, "right");
+      };
+      drawer(0, "Activity", "Min");
+      story.spent?.slice(0, 5).forEach(({ activity, minutes }, i) => {
+        drawer(i + 1, activity, n(minutes));
       });
       note("", human, "cook", wide ? noteY : noteY + 3);
       break;
@@ -445,44 +578,15 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
       note("", human);
       break;
     }
-    case "cook": {
-      const q = wide ? 2 : 1;
-      image(
-        `steam-${mode}-0`,
-        baseX - (wide ? 151 : 61),
-        baseY - (wide ? 184 : 90),
-        64 * q,
-        68 * q,
-      ).effect = "steam";
-      headline();
-      note("", human, "cook");
-      break;
-    }
-    case "manners": {
-      headline(big, unit, wide ? h * 0.325 : h * 0.211);
-      say(
-        "Esc",
-        x - (wide ? 30 : 14),
-        y - (wide ? 34 : 16),
-        wide ? 72 : 33,
-        wide ? 21 : 10,
-        true,
-        0.69,
-        "center",
-        ink,
-        7,
-      );
-      note("", human, "books", wide ? noteY : noteY + 5);
-      break;
-    }
     case "words": {
       headline(big.toUpperCase(), unit, wide ? h * 0.269 : h * 0.186, wide ? 44 : 28);
       const other = story.words?.top.slice(1, 8) ?? [];
       const ox = wide ? left : cx;
-      const width = wide ? 165 : 106;
+      const width = wide ? 165 : compact ? Math.min(w - 12, 145) : 106;
       other.forEach(({ word, count }, i) => {
         const ax = ox - width / 2 + (i % 2) * width * 0.53;
-        const ty = (wide ? h * 0.485 : h * 0.329) + Math.floor(i / 2) * (wide ? 12 : 8.5);
+        const ty =
+          (wide ? h * 0.485 : h * 0.329) + Math.floor(i / 2) * (wide ? 12 : compact ? 10 : 8.5);
         say(
           word,
           ax,
@@ -497,7 +601,7 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
           n(count),
           ax + width * 0.46,
           ty,
-          width * 0.17,
+          width * 0.19,
           wide ? 7.7 : 5.15,
           false,
           0.78 + i * 0.09,
@@ -508,7 +612,7 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
         n(story.words?.swears ?? 0),
         cx - 1,
         y + (wide ? 106 : 47),
-        wide ? 46 : 20,
+        wide ? 46 : 23,
         wide ? 11 : 5.2,
         true,
         1.56,
@@ -516,58 +620,57 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
       note("", human, "cook", wide ? h * 0.777 : noteY + 3);
       break;
     }
-    case "streak": {
-      const [value, label] = big.split(" ");
-      headline(value, `${label} ${unit}`, wide ? h * 0.31 : h * 0.188);
-      note("", human, "cooked");
-      break;
-    }
-    case "legends":
     case "today": {
-      const current = scene === "today";
-      headline(big, unit, wide ? h * 0.318 : h * 0.194, wide ? 48 : 20);
-      const lanes = leaders(story, current);
-      const max = Math.max(...lanes.map((row) => row.lines), 1);
-      const len = wide ? 217 : current ? 114 : 100;
-      const start = wide ? y - (current ? 142 : 121) : y - (current ? 74 : 64);
-      const step = wide ? (current ? 26 : 29) : 17;
+      headline(big, unit, wide ? h * 0.318 : h * 0.185, wide ? 48 : 20);
+      const lanes = leaders(story);
+      const max = Math.max(1, ...lanes.map((row) => row.value));
+      const len = wide ? 217 : Math.min(compact ? 150 : 114, w - 12);
+      const start = y - (wide ? 121 : compact ? 55 : 64);
+      const step = wide ? 29 : 17;
       say(
-        current
-          ? `You + ${lanes.length - 1} of ${story.today?.field.length} · square root scale`
-          : "Lines added · square root scale",
+        `You + ${lanes.length - 1} of ${story.today?.field.length} · log scale`,
         cx,
-        start - (wide ? 16 : 9),
+        start - (wide ? 16 : compact ? 13 : 9),
         len,
         wide ? 7.6 : 5,
         true,
         0.41,
       );
-      lanes.forEach(({ name, lines, language }, i) => {
+      lanes.forEach(({ name, value, language, login }, i) => {
         const me = name === "You";
         const ty = start + i * step;
-        const color = me ? "#863415" : ink;
-        const font = wide ? 9 : 5.2;
+        const color = me ? "#792a10" : ink;
+        const font = wide ? 9 : 5.4;
         const delay = 0.52 + i * 0.105;
         say(
           name,
           cx - len / 2,
           ty,
-          len * (current ? 0.565 : 0.715),
-          name.length > 20 ? font * 0.875 : font,
+          len * (compact ? 0.76 : name.length > 20 ? 0.645 : 0.56),
+          name.length > 20 ? font * 0.88 : font,
           true,
           delay,
           "left",
           color,
+          0,
+          login,
         );
-        if (current)
-          say(language ?? "—", cx + len * 0.184, ty, len * 0.233, wide ? 7.6 : 4.7, false, delay);
-        say(n(lines), cx + len / 2, ty, len * 0.25, font, true, delay, "right", color);
-        const width = Math.round(len * Math.sqrt(lines / max));
+        if (language && !compact)
+          say(
+            language,
+            cx + len * (name.length > 20 ? 0.218 : 0.17),
+            ty,
+            len * 0.275,
+            wide ? 7.6 : 5,
+            false,
+            delay,
+          );
+        say(n(value), cx + len / 2, ty, len * 0.23, font, true, delay, "right", color);
+        const width = Math.round((len * Math.log1p(value)) / Math.log1p(max));
         const layer = image(
-          (current ? "spine" : "pencil") +
-            (me ? 0 : 1 + lanes.slice(0, i).filter((l) => l.name !== "You").length),
+          `pencil${me ? 0 : 1 + lanes.slice(0, i).filter((l) => l.name !== "You").length}`,
           cx - len / 2,
-          ty + (wide ? 6 : 3),
+          ty + (wide ? 6 : compact ? 4 : 3),
           width,
           10,
           me ? 1.14 : delay,
@@ -578,18 +681,18 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
         );
         layer.effect = me ? "race" : "bar";
       });
-      note("", human, current ? "books" : "cook", wide ? noteY : noteY + 5);
+      note("", human, "cook", wide ? noteY : noteY + 5);
       break;
     }
     case "notes": {
       if (wide) title(big);
       else {
-        say(setup, cx, h * 0.111, span, 7, true);
-        say(big, cx, h * 0.157, span, 14, true, 0.32);
-        say(unit, cx, h * 0.202, span, 6, false, 0.63);
+        say(setup, cx, Math.max(safeTop, h * 0.111), span, 7, true);
+        say(big, cx, Math.max(safeTop + 13, h * 0.157), span, 14, true, 0.32);
+        say(unit, cx, Math.max(safeTop + 24, h * 0.202), span, 6, false, 0.63);
       }
       if (wide) note("", human, "cooked");
-      else say(human, cx, h * 0.864, span, 5.35, false, 1.35);
+      else say(human, cx, h * (compact ? 0.876 : 0.864), compact ? w - 4 : span, 5.35, false, 1.35);
       break;
     }
     case "cooked": {
@@ -613,35 +716,35 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
         say("Your final form", left, h * (wide ? 0.23 : 0.15), span, head, true);
         say(result?.kind ?? big, left, h * (wide ? 0.36 : 0.22), span, head * 1.12, true, 0.45);
       }
+      if (result?.kind === "Slop Cannon" && !compact) {
+        const q = wide ? 19 : 8;
+        image(
+          wide ? "cannon-wide" : "cannon-tall",
+          cx + (wide ? -6 : -1),
+          y + (wide ? -29 : -5),
+          8 * q,
+          8 * q,
+          1.31,
+        );
+      }
       note(level ? (result?.kind ?? "") : "", result?.line ?? human, "cooked");
       break;
     }
   }
-  return { art, text, copy, cx, y };
+  return { art, text, copy, cx, y, mark };
 }
-function leaders(story: Story, current: boolean) {
-  const race = current ? story.today : story.legends;
+function leaders(story: Story) {
+  const race = story.today;
   if (!race) return [];
   const field = race.field;
-  const you = "you" in race ? race.you : { lines: race.lines, language: null };
-  const nearest = [...field].sort(
-    (a, b) => Math.abs(a.lines - you.lines) - Math.abs(b.lines - you.lines),
-  );
-  const fixed = current
-    ? ["Peter Steinberger", "Mitchell Hashimoto", "Andrej Karpathy"].map((name) =>
-        field.find((person) => person.name === name),
-      )
-    : [field.at(-1), field[Math.floor(field.length / 2)], field[0]];
-  const selected = Array.from(new Set([...fixed, ...nearest].filter((p) => p !== undefined))).slice(
-    0,
-    4,
-  );
-  return [
-    ...selected.map((p) => ({
-      name: p.name,
-      lines: p.lines,
-      language: "language" in p ? String(p.language ?? "—") : null,
-    })),
-    { name: "You", ...you },
-  ].sort((a, b) => b.lines - a.lines);
+  const you = race.you;
+  // Keep the highest value, then take the contiguous block around the viewer.
+  const insertion = field.length - race.beaten;
+  const rows: ((typeof field)[number] | (typeof you & { name: string; login: string }))[] = [
+    ...field,
+  ];
+  rows.splice(insertion, 0, { ...you, login: "", name: "You" });
+  if (rows.length <= 5) return rows;
+  const start = Math.max(1, Math.min(insertion - 1, rows.length - 4));
+  return [...rows.slice(0, 1), ...rows.slice(start, start + 4)];
 }

@@ -4,7 +4,7 @@
   --butter: #ffe998;
   --text: var(--font-geist-pixel-square), monospace;
   --mono: var(--text);
-  --title: "Pixelify Sans", sans-serif;
+  --title: var(--font-pantry-square), var(--text);
 }
 * {
   box-sizing: border-box;
@@ -57,10 +57,9 @@ code,
 pre {
   font-family: var(--text);
 }
-.logo,
-.page::before {
+.logo {
   font: 700 clamp(24px, 2.6vw, 40px) / 1 var(--title);
-  letter-spacing: -0.07em;
+  letter-spacing: -0.035em;
   text-decoration: none;
 }
 .sr {
@@ -142,9 +141,41 @@ body:has(.page)::before {
   padding: clamp(18px, 3vh, 40px) 4vw;
   font-size: clamp(15px, 1.35vw, 22px);
 }
-.home :where(header) span {
+.site-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 18px 4vw;
   background: var(--paper);
-  padding: 6px 12px;
+}
+body:has(.home, .player) .site-header {
+  display: none;
+}
+.credits {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+@media (max-width: 450px) {
+  .home .credits,
+  .site-header .credits {
+    flex-direction: column-reverse;
+    align-items: end;
+    gap: 0;
+  }
+  .home header,
+  .site-header {
+    padding-block: 10px;
+  }
+  .credits .credit {
+    padding: 3px 6px;
+  }
+}
+.credit {
+  font-size: clamp(15px, 1.35vw, 22px);
+  background: var(--paper);
+  padding: 6px 10px;
 }
 .home footer {
   font-size: clamp(15px, 1.24vw, 20px);
@@ -158,10 +189,11 @@ body:has(.page)::before {
 }
 .welcome h1 {
   font: 700 min(6.4vw, 9vh) / 0.92 var(--title);
-  letter-spacing: -0.065em;
+  letter-spacing: -0.03em;
 }
 .letters {
   display: flex;
+  gap: round(nearest, calc(var(--size) * 0.09), 3px);
   height: calc(var(--size) * 1.34);
   margin-block: 0.1em;
   --size: 96px;
@@ -176,6 +208,7 @@ body:has(.page)::before {
 .letters i::before {
   content: "";
   position: absolute;
+  inset: 0 auto auto 0;
   width: 150%;
   height: calc(1.5 * var(--size));
   background-image: var(--a);
@@ -210,7 +243,7 @@ body:has(.page)::before {
 }
 .invitation h2 {
   font: 700 1.52em / 1 var(--title);
-  letter-spacing: -0.04em;
+  letter-spacing: -0.02em;
 }
 .invitation > p {
   line-height: 1.25;
@@ -301,11 +334,18 @@ body:has(.page)::before {
     font-size: 15px;
   }
 }
-@media (max-width: 400px) {
+@media (max-width: 432px) {
   .letters {
     --size: 48px;
     --a: url(/art/letters-0-16.png);
     --b: url(/art/letters-1-16.png);
+  }
+}
+@media (max-width: 335px) {
+  .letters {
+    --size: 42px;
+    --a: url(/art/letters-0-14.png);
+    --b: url(/art/letters-1-14.png);
   }
 }
 body:has(.page)::before {
@@ -323,16 +363,11 @@ body:has(.page)::before {
   overflow-wrap: anywhere;
   font-size: clamp(16px, 1.45vw, 19px);
 }
-.page::before {
-  content: "vibewrapped";
-  display: block;
-  margin-bottom: 1em;
-}
 .page h1,
 .page h2,
 .page h3 {
   font: 700 clamp(34px, 5.5vw, 68px) / 1.01 var(--title);
-  letter-spacing: -0.05em;
+  letter-spacing: -0.03em;
 }
 .page h2 {
   font-size: clamp(30px, 4vw, 43px);
@@ -429,7 +464,7 @@ body:has(.page)::before {
   padding-inline-start: 1.45em;
   margin-bottom: 18px;
 }
-.folder-steps li + li {
+.folder-steps :where(li) + li {
   margin-top: 5px;
 }
 .meter {
@@ -450,7 +485,7 @@ body:has(.page)::before {
   overscroll-behavior: contain;
   white-space: pre;
   padding: 14px;
-  font-size: 14px;
+  font-size: 15px;
   background: #fffdf6;
 }
 .receipt summary {
@@ -518,4 +553,114 @@ body:has(.page)::before {
   display: flex;
   gap: 18px;
   flex-wrap: wrap;
+}
+
+.page.board {
+  width: min(980px, calc(100% - 36px));
+}
+.board .leaderboard + p {
+  margin-top: 16px;
+}
+.leaderboard {
+  padding: 0;
+  list-style: none;
+}
+.board > p:has(+ .leaderboard:empty) {
+  background: #fff5cc;
+  padding: 1.2em;
+  border-block: 2px dotted #bc9d71;
+  text-align: center;
+  font: 700 1.25em / 1.22 var(--title);
+}
+.leaderboard:empty {
+  display: none;
+}
+.leaderboard li {
+  display: grid;
+  grid-template-columns: 3.1rem minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "rank name name percent"
+    "rank kind language pace";
+  align-items: center;
+  column-gap: 1rem;
+  row-gap: 5px;
+  padding: 19px 4px;
+  border-top: 2px dotted #bcb2b6;
+}
+.leaderboard .rank {
+  grid-area: rank;
+  text-align: center;
+  color: #625466;
+}
+.leaderboard li:nth-child(-n + 3) .rank {
+  --slot: 63px;
+  width: var(--slot);
+  height: var(--slot);
+  background: url(/art/magnets-14.png) no-repeat;
+  background-size: calc(15 * var(--slot)) calc(5 * var(--slot));
+  background-position: calc(-1 * var(--place) * var(--slot)) calc((1 - var(--place)) * var(--slot));
+  image-rendering: pixelated;
+  color: transparent;
+  padding-top: 9px;
+}
+.leaderboard li:first-child {
+  --place: 1;
+}
+.leaderboard li:nth-child(2) {
+  --place: 2;
+}
+.leaderboard li:nth-child(3) {
+  --place: 3;
+}
+.leaderboard .name {
+  grid-area: name;
+  font: 700 1.28em / 1.16 var(--title);
+}
+.leaderboard .percent {
+  grid-area: percent;
+  font: 700 1.54em / 1 var(--title);
+  letter-spacing: -0.025em;
+  color: #863415;
+  text-align: right;
+}
+.leaderboard .kind {
+  grid-area: kind;
+}
+.leaderboard .language {
+  grid-area: language;
+  text-align: right;
+}
+.board small {
+  font-size: max(15px, 0.9em);
+}
+.leaderboard .pace {
+  grid-area: pace;
+  text-align: right;
+}
+@media (max-width: 640px) {
+  .page.board {
+    width: calc(100% - 22px);
+    padding: 16px 13px;
+    margin-block: 13px;
+  }
+  .leaderboard li {
+    grid-template-columns: 33px minmax(0, 1fr) auto;
+    grid-template-areas: "rank name percent" "rank kind kind" "rank language pace";
+    row-gap: 3px;
+    column-gap: 8px;
+    padding: 14px 0;
+    font-size: 15px;
+  }
+  .leaderboard li:nth-child(-n + 3) .rank {
+    --slot: 42px;
+  }
+  .leaderboard .language {
+    text-align: left;
+  }
+  .leaderboard .name {
+    font-size: 17px;
+  }
+  .leaderboard .percent {
+    font-size: 21px;
+  }
 }

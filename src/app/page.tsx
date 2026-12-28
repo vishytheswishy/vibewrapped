@@ -1,16 +1,13 @@
 import type { CSSProperties } from "react";
-import { YEAR } from "../lib/site.ts";
-import { Logo } from "../ui/Logo.tsx";
+import { Credit, Logo, repository } from "../ui/Logo.tsx";
 import { SignIn } from "./sign-in.tsx";
-
-const SOURCE_IS_PUBLIC = false;
 
 export default function Home() {
   return (
     <main className="home">
       <header>
         <Logo />
-        <span>{YEAR} edition</span>
+        <Credit />
       </header>
       <section className="welcome">
         <h1>
@@ -56,16 +53,11 @@ export default function Home() {
           until you share it.
         </p>
         <nav aria-label="More">
+          <a href="/leaderboard">Leaderboard</a>
           <a href="/privacy">Privacy</a>
-          {SOURCE_IS_PUBLIC && (
-            <a
-              href="https://github.com/vishytheswishy/vibewrapped"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Source on GitHub
-            </a>
-          )}
+          <a href={repository} target="_blank" rel="noreferrer">
+            Source on GitHub
+          </a>
         </nav>
       </footer>
     </main>
