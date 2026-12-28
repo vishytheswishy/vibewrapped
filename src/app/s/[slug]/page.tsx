@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { db } from "../../../db/index.ts";
@@ -27,9 +28,9 @@ export default async function SharedPage({ params }: Props) {
       story={story}
       label={story.name}
       actions={
-        <a className="button" href="/">
+        <Link className="button" href="/">
           Now do yours
-        </a>
+        </Link>
       }
     />
   );

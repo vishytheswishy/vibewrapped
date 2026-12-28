@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "Privacy",
@@ -40,7 +41,7 @@ export default function Privacy() {
       <h2>Who sees it</h2>
       <p>
         Only you, until you make a link. Then anyone with the link sees your name and the cards you
-        picked, until you turn it off. The <a href="/leaderboard">leaderboard</a> is also your
+        picked, until you turn it off. The <Link href="/leaderboard">leaderboard</Link> is also your
         choice. It shows everyone your name, GitHub link, percentage, type, top language and lines a
         day, until you take yourself off. We don't sell anything, show ads or track you.
       </p>
@@ -51,7 +52,8 @@ export default function Privacy() {
 
       <h2>Deleting it</h2>
       <p>
-        Press Delete account on <a href="/me">your page</a>. It removes everything above right away.
+        Press Delete account on <Link href="/me">your page</Link>. It removes everything above right
+        away.
       </p>
       <p>
         Questions? Find us at{" "}
@@ -61,7 +63,7 @@ export default function Privacy() {
         .
       </p>
       <p>
-        <a href="/">Back to vibewrapped</a>
+        <Link href="/">Back to vibewrapped</Link>
       </p>
     </main>
   );

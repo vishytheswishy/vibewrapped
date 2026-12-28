@@ -1,8 +1,10 @@
 "use client";
+import Link from "next/link";
 import {
   type CSSProperties,
   type PointerEvent,
   type ReactNode,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -46,11 +48,13 @@ export function Story({
   label,
   actions,
   sharing,
+  closeDemo,
 }: {
   story: Data;
   label?: string;
   actions?: ReactNode;
   sharing?: Sharing;
+  closeDemo?: () => void;
 }) {
   const scenes = scenesIn(story);
   const [index, setIndex] = useState(0);
@@ -60,24 +64,32 @@ export function Story({
   const [reduced, setReduced] = useState(false);
   const sharePanel = useRef<HTMLDialogElement>(null);
   const panel = useRef<HTMLDialogElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const [reading, setReading] = useState(false);
   const [held, setHeld] = useState(false);
   const press = useRef<{ x: number; y: number; start: number; id: number } | null>(null);
   const scene = scenes[index];
   const last = index === scenes.length - 1;
-  const manual = scene === "notes" || last || reduced;
+  const manual = reduced || (!closeDemo && (scene === "notes" || last));
   const stopped = paused || hidden || held || reading;
-  const duration =
-    scene === "today"
+  const duration = closeDemo
+    ? 3350
+    : scene === "today"
       ? 12500
       : scene === "main" || scene === "spent" || scene === "time" || scene === "books"
         ? 10500
         : 8200;
-  function move(by: number) {
-    if (index + by < 0 || index + by >= scenes.length) return;
-    setPaused(false);
-    setIndex(index + by);
-  }
+  const move = useCallback(
+    (by: number) => {
+      setPaused(false);
+      setIndex((i) => {
+        const next = i + by;
+        if (closeDemo) return (next + scenes.length) % scenes.length;
+        return Math.max(0, Math.min(scenes.length - 1, next));
+      });
+    },
+    [closeDemo, scenes.length],
+  );
   function replay() {
     setPaused(false);
     setIndex(0);
@@ -101,8 +113,11 @@ export function Story({
     };
   }, []);
   useEffect(() => {
+    if (closeDemo && document.activeElement === document.body)
+      stage.current?.focus({ preventScroll: true });
     function key(e: KeyboardEvent) {
       if (
+        (closeDemo && !(e.target instanceof Node && stage.current?.contains(e.target))) ||
         panel.current?.open ||
         sharePanel.current?.open ||
         e.metaKey ||
@@ -113,10 +128,7 @@ export function Story({
         return;
       if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
         e.preventDefault();
-        setPaused(false);
-        setIndex((i) =>
-          Math.max(0, Math.min(scenes.length - 1, i + (e.key === "ArrowLeft" ? -1 : 1))),
-        );
+        move(e.key === "ArrowLeft" ? -1 : 1);
       } else if (e.code === "Space" && !reduced && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         setPaused((v) => !v);
@@ -124,7 +136,7 @@ export function Story({
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [scenes.length, reduced]);
+  }, [move, reduced, closeDemo]);
   if (!scene)
     return (
       <main className="page">
@@ -163,14 +175,15 @@ export function Story({
   const vars = {
     "--duration": `${duration}ms`,
   } as CSSProperties;
+  const Container = closeDemo ? "section" : "main";
   return (
-    <main
+    <Container
       className={`player kitchen ${stopped ? "paused" : ""}`}
       data-scene={scene}
       style={vars}
       aria-label={`${story.name} · vibewrapped ${story.year}`}
     >
-      <div className="stage">
+      <div className="stage" ref={stage} tabIndex={closeDemo ? -1 : undefined}>
         <div className="track" key={`${run}-${scene}`} aria-hidden="true">
           {scenes.map((s, i) => (
             <span key={s}>
@@ -184,12 +197,18 @@ export function Story({
           ))}
         </div>
         <header className="hud">
-          <Logo />
-          {scene !== "intro" && <span className="year">{story.year}</span>}
-          <div className="byline">
-            <span className="micro tag">{label}</span>
-            <Credit source={last} />
-          </div>
+          {closeDemo ? (
+            <span className="tag">Demo data</span>
+          ) : (
+            <>
+              <Logo />
+              {scene !== "intro" && <span className="year">{story.year}</span>}
+              <div className="byline">
+                <span className="micro tag">{label}</span>
+                <Credit source={last} />
+              </div>
+            </>
+          )}
           {sharing && !last && (
             <button
               type="button"
@@ -211,9 +230,15 @@ export function Story({
               <Icon name={paused ? "play" : "pause"} />
             </button>
           )}
-          <a href="/" aria-label="Close story">
-            <Icon name="close" />
-          </a>
+          {closeDemo ? (
+            <button type="button" aria-label="Close demo" onClick={closeDemo}>
+              <Icon name="close" />
+            </button>
+          ) : (
+            <Link href={sharing ? "/me" : "/"} aria-label="Close story">
+              <Icon name="close" />
+            </Link>
+          )}
         </header>
         <div
           className="frame"
@@ -231,17 +256,17 @@ export function Story({
             scene={scene}
             story={story}
             stopped={paused || held || reading}
-            next={scenes[index + 1]}
-            actions={last}
+            next={scenes[index + 1] ?? (closeDemo ? scenes[0] : undefined)}
+            actions={last && !closeDemo}
             reduced={reduced}
           />
         </div>
-        {last && (
+        {last && !closeDemo && (
           <div className="end-actions">
             {actions}
-            <a className="button quiet" href="/leaderboard">
+            <Link className="button quiet" href="/leaderboard">
               Leaderboard
-            </a>
+            </Link>
             {sharing && (
               <>
                 <a className="button" href={`/api/poster?card=${scene}`} download>
@@ -278,30 +303,36 @@ export function Story({
         <nav aria-label="Story controls">
           <button
             type="button"
-            disabled={index === 0}
+            disabled={!closeDemo && index === 0}
             onClick={() => move(-1)}
             aria-label="Previous card"
           >
             <Icon name="prev" />
           </button>
-          <span className="micro count">
-            {pad(index + 1)} / {pad(scenes.length)}{" "}
-            {fine || score ? (
-              <button
-                className="explain"
-                type="button"
-                onClick={() => {
-                  panel.current?.showModal();
-                  setReading(true);
-                }}
-              >
-                How we counted
-              </button>
-            ) : (
-              <b>{SCENE_NAMES[scene]}</b>
-            )}
-          </span>
-          {last ? (
+          {closeDemo ? (
+            <Link href="/demo" className="button">
+              Watch full demo →
+            </Link>
+          ) : (
+            <span className="micro count">
+              {pad(index + 1)} / {pad(scenes.length)}{" "}
+              {fine || score ? (
+                <button
+                  className="explain"
+                  type="button"
+                  onClick={() => {
+                    panel.current?.showModal();
+                    setReading(true);
+                  }}
+                >
+                  How we counted
+                </button>
+              ) : (
+                <b>{SCENE_NAMES[scene]}</b>
+              )}
+            </span>
+          )}
+          {last && !closeDemo ? (
             <button className="again" type="button" onClick={replay}>
               <Icon name="replay" />
               Replay
@@ -361,6 +392,6 @@ export function Story({
           )}
         </dialog>
       </div>
-    </main>
+    </Container>
   );
 }

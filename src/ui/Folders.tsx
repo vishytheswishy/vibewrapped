@@ -63,24 +63,9 @@ const APPS: App[] = [
 ];
 
 const STEPS: Record<Exclude<Computer, "phone">, string[]> = {
-  mac: [
-    "Copy the folder's address.",
-    "Press Choose folder.",
-    "Press ⌘ Shift G, paste, then press Return.",
-    "Press Upload or Open.",
-  ],
-  windows: [
-    "Copy the folder's address.",
-    "Press Choose folder.",
-    "Paste into the Folder box at the bottom.",
-    "Press Upload.",
-  ],
-  linux: [
-    "Copy the folder's address.",
-    "Press Choose folder.",
-    "Press Ctrl L, paste, then press Enter.",
-    "Press Upload or Open.",
-  ],
+  mac: ["Press ⌘ Shift G, then ⌘ V, then Return.", "Press Upload or Open."],
+  windows: ["Press Ctrl V in the Folder box at the bottom.", "Press Upload."],
+  linux: ["Press Ctrl L, then Ctrl V, then Enter.", "Press Upload or Open."],
 };
 
 type State =
@@ -154,6 +139,13 @@ export function Folders({ year }: { year: number }) {
     }
   }
 
+  function copy() {
+    navigator.clipboard.writeText(address).then(
+      () => setCopied(true),
+      () => setCopied(false),
+    );
+  }
+
   async function drop(event: DragEvent) {
     event.preventDefault();
     setOver(false);
@@ -222,7 +214,7 @@ export function Folders({ year }: { year: number }) {
               try {
                 await send(state.sessions, year);
                 setState({ at: "sent" });
-                router.refresh();
+                router.push("/me/story");
               } catch (error) {
                 setState({
                   ...state,
@@ -265,27 +257,26 @@ export function Folders({ year }: { year: number }) {
             <>
               <div className="copy">
                 <code>{address}</code>
-                <button
-                  type="button"
-                  className="button"
-                  onClick={() =>
-                    navigator.clipboard.writeText(address).then(
-                      () => setCopied(true),
-                      () => setCopied(false),
-                    )
-                  }
-                >
-                  <span aria-live="polite">{copied ? "Copied" : "Copy address"}</span>
+                <button type="button" className="button quiet" onClick={copy}>
+                  <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
                 </button>
               </div>
+              <button
+                type="button"
+                className="button"
+                onClick={() => {
+                  copy();
+                  input.current?.click();
+                }}
+              >
+                Choose folder
+              </button>
+              <p>That copies the address and opens a window. In it:</p>
               <ol className="folder-steps">
                 {STEPS[computer].map((step) => (
                   <li key={step}>{step}</li>
                 ))}
               </ol>
-              <button type="button" className="button" onClick={() => input.current?.click()}>
-                Choose folder
-              </button>
               <p className="fine">
                 Your browser may call this an upload. It isn't one: the page reads the folder on
                 your computer, and nothing is sent until you press Send. You can also drop the
@@ -304,7 +295,7 @@ export function Folders({ year }: { year: number }) {
           <progress className="meter" max={100} value={state.percent} />
         </div>
       )}
-      {state.at === "sent" && <p role="status">Sent. Your year is ready.</p>}
+      {state.at === "sent" && <p role="status">Sent. Here it comes…</p>}
     </div>
   );
 }

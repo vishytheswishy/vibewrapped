@@ -394,6 +394,71 @@ def toast(level, parent):
     return t
 
 
+def demo_slice(parent):
+    # The same brioche as the finale, with a scorched play mark on its face.
+    bread = toast(2, parent)
+    for scale, depth, shade in [
+        (1.14, 0.368, "b75020"),
+        (1.04, 0.372, "7e301c"),
+        (0.93, 0.376, "502320"),
+    ]:
+        points = [
+            (x * scale, -depth, 1.73 + z * scale)
+            for x, z in [
+                (-0.51, -0.80),
+                (-0.4, -0.83),
+                (0.91, -0.07),
+                (0.91, 0.06),
+                (-0.4, 0.84),
+                (-0.51, 0.79),
+            ]
+        ]
+        mesh = bpy.data.meshes.new("Scorch")
+        mesh.from_pydata(points, [], [tuple(range(len(points)))])
+        burn = bpy.data.objects.new("Scorch", mesh)
+        scene.collection.objects.link(burn)
+        finish(burn, shade, bread, gloss=0.91)
+    return bread
+
+
+def demo_button():
+    reset()
+    wall("cooked")
+    empty = render("counter", 840, 460, 31, -160 / 31, 3.32)
+    p = toaster()
+    bread = demo_slice(p)
+    # Leave the sign-in side of the worktop clear. Extra tile columns
+    # let a short laptop screen use the smaller integer pixel scale.
+    kitchen = render("kitchen", 840, 460, 31, -160 / 31, 3.32)
+    png("kitchen", np.vstack([kitchen, empty]))
+    # Render a local patch of the real kitchen for each position. Keep the
+    # camera and Bayer phase identical to cooked-{tall,wide}-2.
+    for name, w, h, scale, x, left, top, width, height in [
+        ("wide", 840, 460, 31, -160, 496, 92, 148, 140),
+        ("tall", 280, 420, 13, 0, 104, 152, 64, 60),
+    ]:
+        if name == "tall":
+            jam()
+        scene.render.use_border = scene.render.use_crop_to_border = True
+        scene.render.border_min_x = (left + 0.1) / w
+        scene.render.border_max_x = (left + width + 0.1) / w
+        scene.render.border_min_y = (h - top - height + 0.1) / h
+        scene.render.border_max_y = (h - top + 0.1) / h
+        frames = []
+        for offset in (0, 0.22, -0.28, 0.55, 0.91):
+            bread.location.z = 3.45 + offset
+            frame = render("toast-" + name, w, h, scale, x / scale, 3.32)
+            frames.append(frame)
+        png("toast-" + name, np.vstack(frames))
+
+    reset()
+    bread = demo_slice(group((0, 0, 0), -12))
+    bread.location.z = -1.51
+    icon = render("icon", 64, 64, 15, -0.26, -0.12, 5)
+    png("icon", icon)
+    (OUT / "icon.png").replace(ROOT / "src/app/icon.png")
+
+
 def toaster():
     p = group((0, 0, 0.08), -14)
     for x in (-2.46, 2.46):
@@ -1821,6 +1886,7 @@ if __name__ == "__main__":
             "cooked",
             "paper",
             "magnets",
+            "demo",
             "cannon",
             "ducks",
             "strips",
@@ -1856,6 +1922,8 @@ if __name__ == "__main__":
             motion("cook")
         else:
             bake("cook")
+    if "demo" in tasks:
+        demo_button()
     if "cannon" in tasks:
         paper_cannon()
     if "magnets" in tasks:

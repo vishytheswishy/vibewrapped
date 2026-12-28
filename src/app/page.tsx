@@ -1,12 +1,19 @@
+import Link from "next/link";
 import type { CSSProperties } from "react";
+import { demoStory } from "../lib/demo.ts";
+import { YEAR } from "../lib/site.ts";
+import { onlyScenes } from "../lib/story.ts";
 import { Credit, Logo, repository } from "../ui/Logo.tsx";
 import { SignIn } from "./sign-in.tsx";
+import { Toaster } from "./toaster.tsx";
+
+const sample = onlyScenes(demoStory(), ["time", "app", "books", "swarm", "cooked"]);
 
 export default function Home() {
   return (
     <main className="home">
       <header>
-        <Logo />
+        <Logo year={YEAR} />
         <Credit />
       </header>
       <section className="welcome">
@@ -33,17 +40,15 @@ export default function Home() {
           </span>{" "}
           are you?
         </h1>
+        <Toaster story={{ ...sample, days: [] }} />
         <div className="invitation">
           <h2>Your year with agents.</h2>
           <p>
-            Claude Code, Codex or Claude Cowork. Sign in, pick your folder and press play. Nothing
-            to install.
+            Claude Code, Codex or Claude Cowork. Sign in, pick your folder and get your story.
+            Nothing to install.
           </p>
           <div className="start">
             <SignIn />
-            <a href="/demo" className="sample">
-              Watch the demo
-            </a>
           </div>
         </div>
       </section>
@@ -53,8 +58,8 @@ export default function Home() {
           until you share it.
         </p>
         <nav aria-label="More">
-          <a href="/leaderboard">Leaderboard</a>
-          <a href="/privacy">Privacy</a>
+          <Link href="/leaderboard">Leaderboard</Link>
+          <Link href="/privacy">Privacy</Link>
           <a href={repository} target="_blank" rel="noreferrer">
             Source on GitHub
           </a>

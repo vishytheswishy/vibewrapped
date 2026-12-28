@@ -337,8 +337,6 @@
 }
 @media (max-width: 740px) {
   .kitchen .hud .credits {
-    flex-direction: column-reverse;
-    align-items: end;
     gap: 1px;
   }
   .kitchen .hud:has(.credits a + a) .tag {
@@ -352,6 +350,9 @@
   }
 }
 @media (max-width: 450px) {
+  .kitchen .hud:has(.source) .logo {
+    font-size: 18px;
+  }
   .kitchen .hud:has(.share-trigger) .byline {
     position: absolute;
     left: 0;
@@ -366,15 +367,31 @@
     padding: 0 6px;
   }
 }
-@media (max-width: 370px) {
+@media (max-width: 395px) {
+  .kitchen .hud:has(.source) .credit {
+    padding-inline: 2px;
+  }
+}
+@media (max-width: 382px) {
   .kitchen .stage {
     --mx: 7px;
   }
   .kitchen .hud {
     gap: 2px;
   }
-  .kitchen .logo {
+  .kitchen .hud .logo {
     font-size: 17px;
+  }
+  .kitchen .hud:has(.source) .credit:not(.source) span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    overflow: hidden;
+  }
+  .kitchen .hud:has(.source) .credit {
+    min-width: 40px;
+    min-height: 44px;
+    justify-content: center;
   }
   .kitchen .hud:has(.share-trigger) .byline {
     top: 18px;

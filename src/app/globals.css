@@ -58,9 +58,16 @@ pre {
   font-family: var(--text);
 }
 .logo {
+  white-space: nowrap;
   font: 700 clamp(24px, 2.6vw, 40px) / 1 var(--title);
   letter-spacing: -0.035em;
   text-decoration: none;
+}
+.edition {
+  font-weight: 400;
+  font-family: var(--font-geist-pixel-square);
+  font-size: 0.62em;
+  letter-spacing: 0;
 }
 .sr {
   position: absolute;
@@ -77,8 +84,7 @@ pre {
   flex-wrap: wrap;
   align-items: center;
 }
-.button,
-.sample {
+.button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -90,8 +96,7 @@ pre {
   color: var(--paper);
   box-shadow: 3px 3px #2a223349;
 }
-.button.quiet,
-.sample {
+.button.quiet {
   background: var(--paper);
   color: var(--ink);
 }
@@ -99,11 +104,19 @@ pre {
   background: #ffd6de;
   color: #69271c;
 }
-.button:hover,
-.sample:hover {
+.button:hover {
   background: #ffd95e;
   color: var(--ink);
   translate: 0 -2px;
+}
+.home,
+body:has(.page) {
+  --pixel: max(
+    2px,
+    round(up, calc(100vw / 768), 1px),
+    round(up, calc(100svh / 430), 1px),
+    round(nearest, min(100vw / 480, 100svh / 320), 1px)
+  );
 }
 .home {
   min-height: 100svh;
@@ -115,25 +128,127 @@ pre {
   overflow: hidden;
   background: #ffdcbc;
 }
-.home::before,
-body:has(.page)::before {
+/* The button and the kitchen share a camera origin and a whole-cell grid.
+   Only the baked patch changes when the toast moves in its slot. */
+.stand {
+  position: absolute;
+  inset: 0 0 0 51%;
+  container-type: size;
+}
+.stand::before {
   content: "";
   position: absolute;
-  inset: 0;
+  pointer-events: none;
   z-index: -1;
+  left: calc(23vw - var(--pixel) * 580);
+  top: calc(round(nearest, 50%, 1px) - var(--pixel) * 222);
+  width: calc(840 * var(--pixel));
+  height: calc(460 * var(--pixel));
+  background: url(/art/kitchen.png) 0 0 / 100% 200%;
   image-rendering: pixelated;
-  background:
-    url(/art/cooked-wide-2.png) calc(74vw - var(--pixel) * 460) calc(50% + var(--pixel) * 8) /
-    calc(var(--pixel) * 720) calc(var(--pixel) * 460) no-repeat;
-  --pixel: max(
-    2px,
-    round(up, calc(100vw / 622), 1px),
-    round(up, calc(100svh / 430), 1px),
-    round(nearest, min(100vw / 480, 100svh / 300), 1px)
-  );
 }
-.home header,
+.slice {
+  position: absolute;
+  left: calc(23vw - var(--pixel) * 84);
+  top: calc(round(nearest, 50%, 1px) - var(--pixel) * 130);
+  width: calc(148 * var(--pixel));
+  height: calc(140 * var(--pixel));
+  background: url(/art/toast-wide.png) 0 0 / 100% 500%;
+  image-rendering: pixelated;
+}
+@media (hover: hover) {
+  .slice:hover {
+    background-position-y: 25%;
+  }
+}
+.slice:focus-visible {
+  background-position-y: 25%;
+  outline: 3px dashed var(--ink);
+  outline-offset: calc(-2 * var(--pixel));
+}
+.slice:active {
+  background-position-y: 50%;
+}
+.slice[aria-expanded="true"] {
+  pointer-events: none;
+  animation: pop 0.35s steps(1) both;
+  visibility: hidden;
+  transition: visibility 0.35s step-end;
+}
+@keyframes pop {
+  0% {
+    background-position-y: 50%;
+  }
+  22% {
+    background-position-y: 0;
+  }
+  37% {
+    background-position-y: 75%;
+  }
+  56% {
+    background-position-y: 100%;
+  }
+  100% {
+    background-position-y: 0%;
+  }
+}
+.quick {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: var(--ink);
+  background: var(--paper);
+  animation: unfold 0.32s steps(9) 0.18s backwards;
+  z-index: 4;
+}
+@keyframes unfold {
+  from {
+    clip-path: inset(35% 51% 65% 49%);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+/* A tall room covers 280 x 420 cells. Leave enough vertical space for
+   the unit and the pinned note, even on a short laptop screen. */
+@media (min-width: 841px) and (aspect-ratio >= 1.1) {
+  .stand:has(.quick[open])::before {
+    background-position-y: 100%;
+    transition: background-position-y 0.35s step-end;
+  }
+  .quick {
+    --cell-fit: max(2px, round(down, calc(100cqh / 240), 1px));
+    width: min(100%, 110cqh, calc(276 * var(--cell-fit)));
+    left: auto;
+  }
+  .welcome {
+    min-height: 490px;
+  }
+}
+.quick .player {
+  position: absolute;
+}
+.quick .hud .tag {
+  margin: 0 auto 0 0;
+}
+.quick :where(.stage nav) .button {
+  pointer-events: auto;
+  font-size: clamp(16px, 1.25vw, 21px);
+}
+.quick > button {
+  width: 100%;
+  height: 100%;
+}
+.home > header,
 .home footer {
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -158,24 +273,52 @@ body:has(.home, .player) .site-header {
   white-space: nowrap;
 }
 @media (max-width: 450px) {
-  .home .credits,
-  .site-header .credits {
-    flex-direction: column-reverse;
-    align-items: end;
-    gap: 0;
-  }
-  .home header,
+  .home > header,
   .site-header {
-    padding-block: 10px;
+    padding: 12px 3vw;
+    gap: 5px;
+  }
+  :is(.site-header, .home > header) .logo {
+    font-size: clamp(18px, 5.42vw, 24px);
+  }
+  .edition {
+    font-size: 15px;
+  }
+  .credits {
+    gap: 2px;
   }
   .credits .credit {
-    padding: 3px 6px;
+    padding: 5px 4px;
+    gap: 4px;
   }
 }
 .credit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  text-decoration: none;
   font-size: clamp(15px, 1.35vw, 22px);
   background: var(--paper);
   padding: 6px 10px;
+}
+.credit img {
+  width: 1.3em;
+  height: 1.3em;
+}
+.credit span {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+@media (max-width: 900px) {
+  .credit.source span {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  :is(.site-header, .home > header) .edition {
+    display: block;
+    margin-top: 2px;
+  }
 }
 .home footer {
   font-size: clamp(15px, 1.24vw, 20px);
@@ -184,15 +327,23 @@ body:has(.home, .player) .site-header {
   flex-wrap: wrap;
 }
 .welcome {
-  width: 49%;
-  padding: 1.4em 0 1.4em 5vw;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  position: relative;
+  padding: 1.4em 49vw 1.4em 3vw;
+  text-align: center;
 }
 .welcome h1 {
+  z-index: 1;
+  pointer-events: none;
   font: 700 min(6.4vw, 9vh) / 0.92 var(--title);
   letter-spacing: -0.03em;
 }
 .letters {
   display: flex;
+  justify-content: center;
   gap: round(nearest, calc(var(--size) * 0.09), 3px);
   height: calc(var(--size) * 1.34);
   margin-block: 0.1em;
@@ -236,8 +387,9 @@ body:has(.home, .player) .site-header {
   }
 }
 .invitation {
+  z-index: 1;
   max-width: 32em;
-  margin-top: clamp(22px, 4vh, 60px);
+  margin: clamp(22px, 4vh, 60px) auto 0;
   font-size: clamp(18px, 1.55vw, 27px);
   letter-spacing: -0.025em;
 }
@@ -248,16 +400,16 @@ body:has(.home, .player) .site-header {
 .invitation > p {
   line-height: 1.25;
   margin: 0.55em 0 1em;
-  text-wrap: pretty;
+  text-wrap: balance;
+}
+.start,
+.start .actions {
+  justify-content: center;
 }
 .start > p {
   font-size: 15px;
   order: 2;
   width: 100%;
-}
-.start:has(> p) .sample {
-  background: var(--ink);
-  color: var(--paper);
 }
 @media (max-width: 1320px), (max-height: 780px) {
   .letters {
@@ -281,35 +433,64 @@ body:has(.home, .player) .site-header {
   }
 }
 @media (max-width: 840px), (aspect-ratio < 1.1) {
-  .home::before {
+  .home {
     --pixel: max(
       2px,
       round(up, calc(100vw / 280), 1px),
       round(nearest, min(100vw / 130, 100svh / 307), 1px)
     );
-    background-image: url(/art/cooked-tall-2.png);
-    background-size: calc(var(--pixel) * 280) calc(var(--pixel) * 420);
-    background-position: center calc(50% - 44px);
+  }
+  /* Here the toaster stands between the title and the text, so both are placed from its top. */
+  .stand {
+    container-type: normal;
+    position: relative;
+    inset: auto;
+    height: calc(var(--pixel) * 93 + 10px);
+  }
+  .stand::before {
+    left: calc(50% - var(--pixel) * 140);
+    top: calc(var(--pixel) * -166 + 10px);
+    width: calc(var(--pixel) * 280);
+    height: calc(var(--pixel) * 420);
+    background: url(/art/cooked-tall-2.png) 0 0 / 100% 100%;
+  }
+  .slice {
+    left: calc(50% - var(--pixel) * 36);
+    top: calc(var(--pixel) * -14 + 10px);
+    width: calc(var(--pixel) * 64);
+    height: calc(var(--pixel) * 60);
+    background-image: url(/art/toast-tall.png);
+  }
+  .quick {
+    position: fixed;
+    height: 100dvh;
+  }
+  .quick::backdrop {
+    background: transparent;
+  }
+  html:has(.quick[open]) {
+    overflow: hidden;
   }
   .welcome {
-    padding: 4px 5vw 18px;
+    padding: 4px 5vw 0;
     width: 100%;
     text-align: center;
-    margin: auto;
+    flex: none;
+    margin: auto 0 0;
   }
   .welcome h1 {
     font-size: clamp(40px, 11.1vw, 70px);
-    margin: 0 auto clamp(218px, 37svh, 485px);
+    margin: 0 auto;
   }
   .letters {
-    justify-content: center;
     --size: 60px;
     --a: url(/art/letters-0-20.png);
     --b: url(/art/letters-1-20.png);
   }
   .invitation {
-    margin: 0 -5vw -18px;
-    padding: 18px 5vw 20px;
+    margin: 0 -5vw;
+    max-width: none;
+    padding: clamp(18px, 2.5svh, 36px) 5vw;
     font-size: 17px;
     background: #fff5cc;
   }
@@ -319,14 +500,9 @@ body:has(.home, .player) .site-header {
     text-wrap: balance;
   }
   .start {
-    justify-content: center;
     gap: 10px;
   }
-  .start .actions {
-    justify-content: center;
-  }
-  .start .button,
-  .sample {
+  .start .button {
     padding: 12px 15px;
   }
   .home footer {
@@ -341,6 +517,18 @@ body:has(.home, .player) .site-header {
     --b: url(/art/letters-1-16.png);
   }
 }
+@media (max-width: 360px) {
+  .invitation {
+    padding-block: 13px;
+    font-size: 16px;
+  }
+  .start .actions {
+    gap: 8px;
+  }
+  .welcome h1 {
+    font-size: 34px;
+  }
+}
 @media (max-width: 335px) {
   .letters {
     --size: 42px;
@@ -349,6 +537,11 @@ body:has(.home, .player) .site-header {
   }
 }
 body:has(.page)::before {
+  content: "";
+  inset: 0;
+  z-index: -1;
+  image-rendering: pixelated;
+  background-size: calc(var(--pixel) * 720) calc(var(--pixel) * 460);
   position: fixed;
   --pixel: max(3px, round(up, calc(100vw / 710), 1px), round(up, calc(100vh / 440), 1px));
   background-image: url(/art/intro-wide.png);
@@ -540,6 +733,14 @@ body:has(.page)::before {
     animation: none !important;
     /* biome-ignore lint/complexity/noImportantStyles: suppress all motion on request */
     transition: none !important;
+  }
+  .stand .slice:is(:hover, :focus-visible) {
+    background-position-y: 0;
+    filter: contrast(1.09);
+  }
+  .stand .slice:active {
+    background-position-y: 0;
+    filter: contrast(1.25);
   }
   .button:hover {
     translate: none;

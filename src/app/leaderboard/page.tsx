@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { connection } from "next/server";
 import { db } from "../../db/index.ts";
 import { YEAR } from "../../lib/site.ts";
@@ -18,9 +19,9 @@ export default async function LeaderboardPage() {
       <h1>Most cooked of {YEAR}</h1>
       <p>Ranked by code. A famous engineer in the year before Opus 4.5 is 100%.</p>
       <p>
-        <a className="button" href="/me">
+        <Link className="button" href="/me">
           Get on the board
-        </a>
+        </Link>
       </p>
       {board.length === 0 && <p>Nobody's here yet. First place is free.</p>}
       <ol className="leaderboard">

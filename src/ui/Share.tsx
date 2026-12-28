@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 import type { SceneId } from "../lib/story.ts";
 import { cardPicture, postLinks, sharePicture } from "./share.ts";
@@ -69,7 +70,7 @@ export function ShareRow({ scene, share }: { scene: SceneId; share: Sharing }) {
       ) : (
         <p>
           Pictures are private until you share them. To post a link on X or other sites,{" "}
-          <a href="/me#sharing">make a link</a> first.
+          <Link href="/me#sharing">make a link</Link> first.
         </p>
       )}
     </div>

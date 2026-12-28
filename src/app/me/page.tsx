@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { db } from "../../db/index.ts";
 import { auth, providers, viewer } from "../../lib/auth.ts";
@@ -36,9 +37,9 @@ export default async function MePage() {
         <>
           <h1>Your {YEAR} is ready</h1>
           <div className="actions">
-            <a className="button" href="/me/story">
+            <Link className="button" href="/me/story">
               Play it
-            </a>
+            </Link>
             <a className="button quiet" href="/api/poster" download={`vibewrapped-${YEAR}.png`}>
               Download the poster
             </a>
@@ -96,7 +97,7 @@ export default async function MePage() {
                 {onBoard
                   ? "You're on the public leaderboard. It updates when you add more."
                   : `Go up against everyone else, in public. It shows your name${linked.has("github") ? ", GitHub link" : ""}, how cooked you are, your type, your top language and your lines a day.`}{" "}
-                <a href="/leaderboard">See the leaderboard</a>
+                <Link href="/leaderboard">See the leaderboard</Link>
               </p>
               <form action={onBoard ? leaveBoard : joinBoard}>
                 <button type="submit" className="button quiet">

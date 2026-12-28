@@ -3,7 +3,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 
 import type { ReactNode } from "react";
-import { SITE_URL } from "../lib/site.ts";
+import { SITE_URL, YEAR } from "../lib/site.ts";
 import { Credit, Logo } from "../ui/Logo.tsx";
 import "./globals.css";
 
@@ -30,7 +30,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     <html lang="en" className={`${GeistPixelSquare.variable} ${title.variable}`}>
       <body>
         <header className="site-header">
-          <Logo />
+          <Logo year={YEAR} />
           <Credit />
         </header>
         {children}

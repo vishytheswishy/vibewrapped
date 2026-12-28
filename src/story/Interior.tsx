@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useLayoutEffect, useState } from "react";
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { SceneId, Story } from "../lib/story.ts";
 import sheets from "./exposures.json";
 import { compose, grid } from "./scene.ts";
@@ -16,15 +16,22 @@ const dissolve =
     })
     .join("") +
   "100%{mask-image:none}}";
+// An inline player and a full-page player use the same integer pixel grid.
 function useGrid() {
+  const card = useRef<HTMLElement>(null);
   const [view, set] = useState(() => grid(390, 844));
   useLayoutEffect(() => {
-    const resize = () => set(grid(window.innerWidth, window.innerHeight));
+    const el = card.current;
+    if (!el) return;
+    const resize = () => {
+      if (el.clientWidth && el.clientHeight) set(grid(el.clientWidth, el.clientHeight));
+    };
     resize();
-    window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
+    const observer = new ResizeObserver(resize);
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
-  return view;
+  return { card, view };
 }
 
 export function Interior({
@@ -42,7 +49,7 @@ export function Interior({
   reduced: boolean;
   actions: boolean;
 }) {
-  const view = useGrid();
+  const { card, view } = useGrid();
   const { wide, cell } = view;
   const [complete, setComplete] = useState(stopped || reduced);
   useLayoutEffect(() => {
@@ -65,6 +72,7 @@ export function Interior({
   const [ox = 0, oy = 0, sw = 0, sh = 0] = sheets[still?.file as keyof typeof sheets] ?? [];
   return (
     <section
+      ref={card}
       id={scene}
       className={`card interior ${wide ? "wide" : "tall"} ${complete ? "finished" : ""}`}
       style={{ "--cell": `${cell}px` } as CSSProperties}

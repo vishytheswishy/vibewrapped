@@ -102,7 +102,8 @@ const ink = "#2a2233";
 export function compose(story: Story, scene: SceneId, view: Grid, actions = false) {
   const { w, h, wide, cell } = view;
   const compact = !wide && cell === 2;
-  const safeTop = 80 / cell;
+  const square = !wide && w > 180 && h < 273;
+  const safeTop = (square ? 60 : 80) / cell;
   const art: Bitmap[] = [],
     text: Caption[] = [];
   const copy = wordsFor(scene, story);
@@ -171,7 +172,7 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
   const mid = wide ? 11 : 7;
   const noteY = wide
     ? h * 0.708
-    : Math.min(h * 0.799, h - ((actions ? 122 : 61) / cell + (w >= 147 ? 29 : 22)));
+    : Math.min(h * 0.799, h - ((actions ? 122 : square ? 69 : 61) / cell + (w >= 147 ? 29 : 22)));
   let mark: { file: string; x: number; y: number; side: number } | undefined;
   let y = cy;
   if (scene === "app") y += wide ? 0 : 4;
@@ -275,7 +276,10 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
     at = wide ? h * 0.34 : h * 0.213,
     max = wide ? 56 : 32,
   ) {
-    if (compact && at < h * 0.3) at = Math.max(at, safeTop + max / 2 + 12);
+    if (square && at < h * 0.3) {
+      at = h * 0.191;
+      max = Math.min(max, 24);
+    } else if (compact && at < h * 0.3) at = Math.max(at, safeTop + max / 2 + 12);
     const size = magnets(value, left, at, span, max);
     const twoLines = setup.length > 34;
     say(
