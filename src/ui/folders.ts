@@ -1,0 +1,91 @@
+import { z } from "zod";
+import { isLog, nameOf } from "../../collector/read.ts";
+import { uploadsOf } from "../../collector/receipt.ts";
+import type { SessionSample } from "../lib/wire.ts";
+import type { Job, Report } from "./count.worker.ts";
+
+export type Found = Job["files"];
+
+export const picked = (list: FileList): Found =>
+  [...list]
+    .map((file) => ({ path: file.webkitRelativePath || file.name, file }))
+    .filter(({ path }) => isLog(path));
+
+const fileOf = (entry: FileSystemFileEntry) =>
+  new Promise<File>((resolve, reject) => entry.file(resolve, reject));
+
+async function childrenOf(folder: FileSystemDirectoryEntry): Promise<FileSystemEntry[]> {
+  const reader = folder.createReader();
+  const all: FileSystemEntry[] = [];
+  // Each call hands over about a hundred at a time, then an empty list at the end.
+  for (;;) {
+    const some = await new Promise<FileSystemEntry[]>((resolve, reject) =>
+      reader.readEntries(resolve, reject),
+    );
+    if (some.length === 0) return all;
+    all.push(...some);
+  }
+}
+
+async function walk(entry: FileSystemEntry): Promise<Found> {
+  if (entry.isFile)
+    return isLog(entry.name)
+      ? [{ path: entry.fullPath, file: await fileOf(entry as FileSystemFileEntry) }]
+      : [];
+  const found: Found = [];
+  for (const child of await childrenOf(entry as FileSystemDirectoryEntry))
+    found.push(...(await walk(child)));
+  return found;
+}
+
+/** Call this straight from the drop: the browser forgets what was dropped right after. */
+export function dropped(data: DataTransfer): Promise<Found> {
+  const entries = [...data.items]
+    .map((item) => item.webkitGetAsEntry())
+    .filter((entry) => entry !== null);
+  return Promise.all(entries.map(walk)).then((found) => found.flat());
+}
+
+/** Adds newly found logs, leaving out any already here from an overlapping folder. */
+export function added(before: Found, more: Found): Found {
+  const key = ({ path, file }: Found[number]) =>
+    `${nameOf(path)} ${file.size} ${file.lastModified}`;
+  return [...new Map([...before, ...more].map((one) => [key(one), one])).values()];
+}
+
+export function countLogs(
+  job: Job,
+  onProgress: (percent: number) => void,
+): { done: Promise<Extract<Report, { state: "counted" }>>; stop: () => void } {
+  const worker = new Worker(new URL("./count.worker.ts", import.meta.url), { type: "module" });
+  const done = new Promise<Extract<Report, { state: "counted" }>>((resolve, reject) => {
+    worker.onmessage = ({ data }: MessageEvent<Report>) => {
+      if (data.state === "counting") return onProgress(data.done);
+      worker.terminate();
+      resolve(data);
+    };
+    worker.onerror = (event) => {
+      worker.terminate();
+      reject(new Error(event.message));
+    };
+  });
+  worker.postMessage(job);
+  return { done, stop: () => worker.terminate() };
+}
+
+const refusal = z.object({ message: z.string() });
+
+/** Sends the numbers. Throws with a sentence fit to show if the site refuses. */
+export async function send(sessions: SessionSample[], year: number): Promise<void> {
+  for (const body of uploadsOf(sessions, year)) {
+    const response = await fetch("/api/upload", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }).catch(() => null);
+    if (!response) throw new Error("Couldn't reach the site. Check your connection and try again.");
+    if (response.ok) continue;
+    const { data } = refusal.safeParse(await response.json().catch(() => null));
+    throw new Error(data?.message ?? "The site refused the numbers. Try again in a minute.");
+  }
+}

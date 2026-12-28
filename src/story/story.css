@@ -1,0 +1,248 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: Independent scenes reuse the same elements, but only one scene is mounted at a time. */
+.player {
+  --black: #2a2233;
+  --white: #fffdf6;
+  --bg: #fffdf6;
+  --fg: var(--black);
+
+  position: fixed;
+  inset: 0;
+  isolation: isolate;
+  overflow: hidden;
+  user-select: none;
+  touch-action: pan-y;
+  color: var(--fg);
+  background: var(--bg);
+}
+.stage,
+.frame,
+.card {
+  position: absolute;
+  inset: 0;
+}
+.stage {
+  container-type: size;
+  --mx: clamp(16px, 3vw, 64px);
+  --top: max(12px, env(safe-area-inset-top));
+  --base: max(10px, env(safe-area-inset-bottom));
+}
+.card {
+  overflow: hidden;
+  isolation: isolate;
+}
+.track,
+.hud,
+.stage nav,
+.end-actions {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  z-index: 5;
+}
+.track {
+  left: var(--mx);
+  right: var(--mx);
+  top: var(--top);
+  gap: clamp(3px, 0.4vw, 8px);
+}
+.track span {
+  flex: 1;
+  height: 3px;
+  background: color-mix(in srgb, currentColor 25%, transparent);
+}
+.track i {
+  display: block;
+  height: 100%;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.track .current {
+  animation: progress var(--duration) linear both;
+}
+.track .past {
+  transform: none;
+}
+.hud,
+.stage nav {
+  left: var(--mx);
+  right: var(--mx);
+  gap: 12px;
+}
+.hud {
+  top: calc(var(--top) + 8px);
+}
+.hud .year,
+.tag,
+.count {
+  font: 600 clamp(11px, 1vw, 16px) / 1 var(--mono);
+
+  letter-spacing: 0.035em;
+}
+.hud .year {
+  opacity: 0.78;
+}
+.hud .tag {
+  margin-left: auto;
+  max-width: 38%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.hud button,
+.hud > a:not(.logo),
+.stage nav button {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  border-radius: 100px;
+}
+.hud button:hover,
+.hud > a:not(.logo):hover,
+.stage nav button:hover {
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+.stage nav {
+  bottom: var(--base);
+  justify-content: space-between;
+  pointer-events: none;
+}
+.stage nav button {
+  pointer-events: auto;
+  border: 1.5px solid;
+  backdrop-filter: blur(10px);
+}
+.stage nav .again {
+  padding-inline: 14px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.count {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+}
+.count b {
+  font-weight: inherit;
+}
+.end-actions {
+  bottom: calc(56px + var(--base));
+  left: 50%;
+  transform: translateX(-50%);
+  gap: 8px;
+  justify-content: center;
+  width: max-content;
+  max-width: 95%;
+  flex-wrap: wrap;
+}
+.end-actions .button {
+  font-size: 15px;
+  border-radius: 50px;
+  background: var(--fg);
+  color: var(--bg);
+}
+.end-actions .quiet {
+  background: var(--bg);
+  color: var(--fg);
+}
+@media (max-width: 600px) {
+  .hud {
+    gap: 5px;
+  }
+  .hud .year {
+    display: none;
+  }
+  .hud .tag {
+    max-width: 29%;
+  }
+  .stage nav .again {
+    font-size: 13px;
+    padding-inline: 9px;
+  }
+}
+.sr {
+  position: absolute;
+  clip-path: inset(50%);
+  height: 1px;
+  width: 1px;
+  overflow: hidden;
+}
+@keyframes progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.player.paused .stage *,
+.player.paused .stage *::after,
+.player.paused .stage *::before {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .track .current {
+    transform: none;
+  }
+  .hud button {
+    display: none;
+  }
+}
+.stage nav .explain {
+  padding-inline: 6px;
+  border: 0;
+  border-radius: 0;
+  font: 600 15px / 1 var(--text);
+  letter-spacing: -0.03em;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  backdrop-filter: none;
+}
+.stage dialog {
+  position: absolute;
+  width: min(560px, 90%);
+  max-height: 76%;
+  padding: 32px;
+  background: var(--white);
+  color: var(--black);
+  border: 3px solid;
+  box-shadow: 7px 7px var(--black);
+  user-select: text;
+  overscroll-behavior: contain;
+}
+.stage dialog::backdrop {
+  background: #08060bae;
+}
+.stage dialog h2 {
+  font: 400 38px / 1 var(--title);
+
+  margin-bottom: 20px;
+}
+.stage dialog h3 {
+  font-size: 24px;
+  margin-block: 18px;
+}
+.stage dialog p + p {
+  margin-top: 1em;
+}
+.stage dialog .dismiss {
+  float: right;
+  margin: -14px -14px 0 0;
+  width: 44px;
+  height: 44px;
+}
+.stage dialog dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid;
+}
+.stage dialog dd {
+  margin: 0;
+  font-weight: 600;
+  white-space: nowrap;
+}

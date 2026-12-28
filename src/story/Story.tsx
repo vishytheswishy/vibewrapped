@@ -1,0 +1,364 @@
+"use client";
+import {
+  type CSSProperties,
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { type Story as Data, SCENE_NAMES, scenesIn } from "../lib/story.ts";
+import { Logo } from "../ui/Logo.tsx";
+import { ShareRow, type Sharing } from "../ui/Share.tsx";
+import { Interior } from "./Interior.tsx";
+
+import { n, wordsFor } from "./words.ts";
+import "./story.css";
+import "./interior.css";
+
+const pad = (i: number) => String(i).padStart(2, "0");
+const icons = {
+  prev: "M15 5l-7 7 7 7",
+  next: "M9 5l7 7-7 7",
+  pause: "M9 5v14m6-14v14",
+  play: "M7 4v16l12-8Z",
+  replay: "M4 10a8 8 0 1 1 1 7M4 4v6h6",
+  close: "M5 5l14 14M19 5L5 19",
+};
+function Icon({ name }: { name: keyof typeof icons }) {
+  return (
+    <svg
+      width="22"
+      height="22"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      fill={name === "play" ? "currentColor" : "none"}
+      stroke="currentColor"
+      strokeWidth={name === "pause" ? 3.5 : 2}
+    >
+      <path d={icons[name]} />
+    </svg>
+  );
+}
+
+export function Story({
+  story,
+  label,
+  actions,
+  sharing,
+}: {
+  story: Data;
+  label?: string;
+  actions?: ReactNode;
+  sharing?: Sharing;
+}) {
+  const scenes = scenesIn(story);
+  const [index, setIndex] = useState(0);
+  const [run, setRun] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const [reduced, setReduced] = useState(false);
+  const sharePanel = useRef<HTMLDialogElement>(null);
+  const panel = useRef<HTMLDialogElement>(null);
+  const [reading, setReading] = useState(false);
+  const [held, setHeld] = useState(false);
+  const press = useRef<{ x: number; y: number; start: number; id: number } | null>(null);
+  const scene = scenes[index];
+  const last = index === scenes.length - 1;
+  const manual = scene === "notes" || last || reduced;
+  const stopped = paused || hidden || held || reading;
+  const duration =
+    scene === "legends"
+      ? 14500
+      : scene === "main" || scene === "tools" || scene === "time" || scene === "books"
+        ? 10500
+        : 8200;
+  function move(by: number) {
+    if (index + by < 0 || index + by >= scenes.length) return;
+    setPaused(false);
+    setIndex(index + by);
+  }
+  function replay() {
+    setPaused(false);
+    setIndex(0);
+    setRun((i) => i + 1);
+  }
+  useEffect(() => {
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const change = () => setReduced(motion.matches);
+    const visibility = () => {
+      setHidden(document.hidden);
+      setHeld(false);
+      press.current = null;
+    };
+    change();
+    visibility();
+    motion.addEventListener("change", change);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      motion.removeEventListener("change", change);
+      document.removeEventListener("visibilitychange", visibility);
+    };
+  }, []);
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (
+        panel.current?.open ||
+        sharePanel.current?.open ||
+        e.metaKey ||
+        e.altKey ||
+        e.ctrlKey ||
+        e.target instanceof HTMLInputElement
+      )
+        return;
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        e.preventDefault();
+        setPaused(false);
+        setIndex((i) =>
+          Math.max(0, Math.min(scenes.length - 1, i + (e.key === "ArrowLeft" ? -1 : 1))),
+        );
+      } else if (e.code === "Space" && !reduced && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault();
+        setPaused((v) => !v);
+      }
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [scenes.length, reduced]);
+  if (!scene)
+    return (
+      <main className="page">
+        <Logo />
+        <p>No cards to play.</p>
+      </main>
+    );
+  function down(e: PointerEvent) {
+    if (!e.isPrimary || e.button !== 0 || (e.target as Element).closest("button,a,input,summary"))
+      return;
+    press.current = { x: e.clientX, y: e.clientY, start: performance.now(), id: e.pointerId };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setHeld(true);
+  }
+  function up(e: PointerEvent) {
+    const from = press.current;
+    if (!from || e.pointerId !== from.id) return;
+    press.current = null;
+    setHeld(false);
+    const dx = e.clientX - from.x,
+      dy = e.clientY - from.y;
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) move(dx < 0 ? 1 : -1);
+    else if (
+      Math.abs(dy) < 12 &&
+      Math.abs(dx) < 12 &&
+      performance.now() - from.start < 320 &&
+      scene !== "notes"
+    ) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      move(from.x < rect.left + rect.width * 0.38 ? -1 : 1);
+    }
+  }
+  const fine = wordsFor(scene, story).fine;
+  const detail = scene === "legends" ? story.legends : scene === "today" ? story.today : null;
+  const score = scene === "cooked" ? story.cooked : null;
+
+  const vars = {
+    "--duration": `${duration}ms`,
+  } as CSSProperties;
+  return (
+    <main
+      className={`player kitchen ${stopped ? "paused" : ""}`}
+      data-scene={scene}
+      style={vars}
+      aria-label={`${story.name} · vibewrapped ${story.year}`}
+    >
+      <div className="stage">
+        <div className="track" key={`${run}-${scene}`} aria-hidden="true">
+          {scenes.map((s, i) => (
+            <span key={s}>
+              <i
+                className={
+                  i < index || (manual && i === index) ? "past" : i === index ? "current" : ""
+                }
+                onAnimationEnd={i === index && !manual ? () => move(1) : undefined}
+              />
+            </span>
+          ))}
+        </div>
+        <header className="hud">
+          <Logo />
+          <span className="year">{story.year}</span>
+          <span className="micro tag">{label}</span>
+          {sharing && (
+            <button
+              type="button"
+              className="share-trigger"
+              onClick={() => {
+                setReading(true);
+                sharePanel.current?.showModal();
+              }}
+            >
+              Share
+            </button>
+          )}
+          {!reduced && (
+            <button
+              type="button"
+              onClick={() => setPaused((v) => !v)}
+              aria-label={paused ? "Play" : "Pause"}
+            >
+              <Icon name={paused ? "play" : "pause"} />
+            </button>
+          )}
+          <a href="/" aria-label="Close story">
+            <Icon name="close" />
+          </a>
+        </header>
+        <div
+          className="frame"
+          aria-live="polite"
+          aria-atomic="false"
+          onPointerDown={down}
+          onPointerUp={up}
+          onPointerCancel={() => {
+            press.current = null;
+            setHeld(false);
+          }}
+        >
+          <Interior
+            key={`${run}-${scene}`}
+            scene={scene}
+            story={story}
+            stopped={paused || held || reading}
+            next={scenes[index + 1]}
+            actions={last && !!(actions || sharing)}
+            reduced={reduced}
+          />
+        </div>
+        {last && (actions || sharing) && (
+          <div className="end-actions">
+            {actions}
+            {sharing && (
+              <>
+                <a className="button" href={`/api/poster?card=${scene}`} download>
+                  Save picture
+                </a>
+                <button
+                  className="button quiet"
+                  type="button"
+                  onClick={() => {
+                    setReading(true);
+                    sharePanel.current?.showModal();
+                  }}
+                >
+                  Share it
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        {sharing && (
+          <dialog ref={sharePanel} onClose={() => setReading(false)} aria-label="Share this card">
+            <button
+              className="dismiss"
+              type="button"
+              onClick={() => sharePanel.current?.close()}
+              aria-label="Close sharing"
+            >
+              <Icon name="close" />
+            </button>
+            <h2>Share this card</h2>
+            <ShareRow key={scene} scene={scene} share={sharing} />
+          </dialog>
+        )}
+        <nav aria-label="Story controls">
+          <button
+            type="button"
+            disabled={index === 0}
+            onClick={() => move(-1)}
+            aria-label="Previous card"
+          >
+            <Icon name="prev" />
+          </button>
+          <span className="micro count">
+            {pad(index + 1)} / {pad(scenes.length)}{" "}
+            {fine || score ? (
+              <button
+                className="explain"
+                type="button"
+                onClick={() => {
+                  panel.current?.showModal();
+                  setReading(true);
+                }}
+              >
+                How we counted
+              </button>
+            ) : (
+              <b>{SCENE_NAMES[scene]}</b>
+            )}
+          </span>
+          {last ? (
+            <button className="again" type="button" onClick={replay}>
+              <Icon name="replay" />
+              Replay
+            </button>
+          ) : (
+            <button type="button" onClick={() => move(1)} aria-label="Next card">
+              <Icon name="next" />
+            </button>
+          )}
+        </nav>
+        <dialog ref={panel} onClose={() => setReading(false)} aria-label="How we counted">
+          <button
+            type="button"
+            className="dismiss"
+            onClick={() => panel.current?.close()}
+            aria-label="Close explanation"
+          >
+            <Icon name="close" />
+          </button>
+          <h2>How we counted</h2>
+          {fine && <p>{fine}</p>}
+          {detail && (
+            <>
+              <p>
+                {scene === "legends"
+                  ? "We exclude merges and additions over 2,000 lines. The chart shows a selection from the full field below."
+                  : "The chart uses a square root scale so smaller daily counts stay visible."}
+              </p>
+              <dl>
+                {[...detail.field]
+                  .sort((a, b) => b.lines - a.lines)
+                  .map((v) => (
+                    <div key={v.name}>
+                      <dt>
+                        <a href={`https://github.com/${v.login}`} target="_blank" rel="noreferrer">
+                          {v.name}
+                        </a>
+                        {"language" in v && v.language && <> · {v.language}</>}
+                      </dt>
+                      <dd>
+                        {n(v.lines)} {scene === "today" ? "lines/day" : "lines"}
+                      </dd>
+                    </div>
+                  ))}
+              </dl>
+            </>
+          )}
+          {score && (
+            <>
+              <h3>{score.kind}</h3>
+              <dl>
+                {score.evidence.map((v) => (
+                  <div key={v.label}>
+                    <dt>{v.label}</dt>
+                    <dd>{v.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </>
+          )}
+        </dialog>
+      </div>
+    </main>
+  );
+}

@@ -1,0 +1,132 @@
+import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { db } from "../../db/index.ts";
+import { auth, providers, viewer } from "../../lib/auth.ts";
+import { SITE_URL, YEAR } from "../../lib/site.ts";
+import { shareOf, storyOf } from "../../lib/store.ts";
+import { SCENE_NAMES, type SceneId, scenesIn } from "../../lib/story.ts";
+import { Folders } from "../../ui/Folders.tsx";
+import { ShareRow } from "../../ui/Share.tsx";
+import { postText } from "../../ui/share.ts";
+import { removeNumbers, share, unshare } from "./actions.ts";
+import { Copy, DeleteAccount, LinkAccount, SignOut } from "./controls.tsx";
+
+export const metadata: Metadata = { title: "Your year", robots: { index: false } };
+
+/** Advice about someone's habits is for them, so it's left out until they add it. */
+const PRIVATE: SceneId[] = ["notes"];
+
+export default async function MePage() {
+  const person = await viewer();
+  if (!person) redirect("/");
+  const [story, link, accounts] = await Promise.all([
+    storyOf(db, person.id, YEAR),
+    shareOf(db, person.id, YEAR),
+    auth.api.listUserAccounts({ headers: await headers() }),
+  ]);
+  const linked = new Set(accounts.map((account) => account.providerId));
+  const chosen =
+    link?.scenes ?? (story ? scenesIn(story) : []).filter((one) => !PRIVATE.includes(one));
+
+  return (
+    <main className="page">
+      {story ? (
+        <>
+          <h1>Your {YEAR} is ready</h1>
+          <div className="actions">
+            <a className="button" href="/me/story">
+              Play it
+            </a>
+            <a className="button quiet" href="/api/poster" download={`vibewrapped-${YEAR}.png`}>
+              Download the poster
+            </a>
+          </div>
+          <section id="sharing">
+            <h2>Share it</h2>
+            <ShareRow
+              scene="cooked"
+              share={{
+                year: YEAR,
+                text:
+                  link && !chosen.includes("cooked")
+                    ? `My ${YEAR} with agents, vibewrapped.`
+                    : postText(story),
+                url: link ? `${SITE_URL}/s/${link.slug}` : undefined,
+              }}
+            />
+            <p>
+              {link
+                ? "Anyone with this link can watch the cards you picked, with your name on them."
+                : "It's private until you make a link. The link shows your name and only the cards you pick."}
+            </p>
+            {link && <Copy text={`${SITE_URL}/s/${link.slug}`} label="Copy link" />}
+            <form action={share}>
+              <fieldset>
+                <legend>Cards on the link</legend>
+                {scenesIn(story).map((scene) => (
+                  <label key={scene}>
+                    <input
+                      type="checkbox"
+                      name="scene"
+                      value={scene}
+                      defaultChecked={chosen.includes(scene)}
+                    />
+                    {SCENE_NAMES[scene]}
+                  </label>
+                ))}
+              </fieldset>
+              <div className="actions">
+                <button type="submit" className="button">
+                  {link ? "Save cards" : "Make a link"}
+                </button>
+                {link && (
+                  <button type="submit" className="button quiet" formAction={unshare}>
+                    Turn off the link
+                  </button>
+                )}
+              </div>
+            </form>
+          </section>
+          <section>
+            <h2>Add more</h2>
+            <p>
+              Use another app, or another computer? Add its folder too. The same chat never counts
+              twice.
+            </p>
+            <Folders year={YEAR} />
+          </section>
+        </>
+      ) : (
+        <>
+          <h1>Pick your folder</h1>
+          <p>
+            Your chats are saved in a folder on this computer. Show us where, and we'll count them.
+            Nothing to install.
+          </p>
+          <Folders year={YEAR} />
+        </>
+      )}
+      <section>
+        <h2>Account</h2>
+        <p>Signed in as {person.name}.</p>
+        <div className="actions">
+          {providers
+            .filter(({ id }) => !linked.has(id))
+            .map((provider) => (
+              <LinkAccount key={provider.id} {...provider} />
+            ))}
+          <SignOut />
+          {story && (
+            <form action={removeNumbers}>
+              <button type="submit" className="button quiet">
+                Delete my numbers
+              </button>
+            </form>
+          )}
+          <DeleteAccount />
+        </div>
+      </section>
+    </main>
+  );
+}

@@ -1,0 +1,381 @@
+/**
+ * Walks the whole product as people who never open a terminal: sign in, pick a folder, send, watch, share, delete.
+ * Everything is local and invented. Run `bun run build` first, then `bun scripts/e2e.ts`.
+ */
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { chromium, devices, type Page, webkit } from "playwright";
+
+const SITE = "http://localhost:3911";
+const ISSUER = "http://localhost:3912";
+const PG_PORT = "54329";
+const root = mkdtempSync(join(tmpdir(), "vibewrapped-e2e-"));
+const shots = join(process.cwd(), "shots/e2e");
+mkdirSync(shots, { recursive: true });
+
+const running: ChildProcess[] = [];
+const run = (command: string, args: string[], env: Record<string, string> = {}) => {
+  const { status, stderr, stdout } = spawnSync(command, args, {
+    env: { ...process.env, ...env },
+    encoding: "utf8",
+  });
+  if (status !== 0) throw new Error(`${command} failed\n${stdout}\n${stderr}`);
+};
+function check(what: string, ok: unknown): void {
+  if (!ok) throw new Error(`Failed: ${what}`);
+  console.log(`  ok  ${what}`);
+}
+
+/** Stands in for a sign-in provider. Whoever `person` names is who signs in. */
+let person = { sub: "ann", name: "Ann Example" };
+async function provider() {
+  const { publicKey, privateKey } = await generateKeyPair("RS256");
+  const jwk = { ...(await exportJWK(publicKey)), kid: "one", alg: "RS256", use: "sig" };
+  const codes = new Map<string, { nonce: string | null; person: typeof person }>();
+  return Bun.serve({
+    port: 3912,
+    async fetch(request) {
+      const url = new URL(request.url);
+      if (url.pathname === "/.well-known/openid-configuration")
+        return Response.json({
+          issuer: ISSUER,
+          authorization_endpoint: `${ISSUER}/authorize`,
+          token_endpoint: `${ISSUER}/token`,
+          userinfo_endpoint: `${ISSUER}/me`,
+          jwks_uri: `${ISSUER}/jwks`,
+          response_types_supported: ["code"],
+          subject_types_supported: ["public"],
+          id_token_signing_alg_values_supported: ["RS256"],
+        });
+      if (url.pathname === "/jwks") return Response.json({ keys: [jwk] });
+      if (url.pathname === "/authorize") {
+        const code = crypto.randomUUID();
+        codes.set(code, { nonce: url.searchParams.get("nonce"), person });
+        const back = new URL(url.searchParams.get("redirect_uri") ?? "");
+        back.searchParams.set("code", code);
+        back.searchParams.set("state", url.searchParams.get("state") ?? "");
+        return Response.redirect(back.href);
+      }
+      if (url.pathname === "/token") {
+        const form = new URLSearchParams(await request.text());
+        const given = codes.get(form.get("code") ?? "");
+        if (!given) return Response.json({ error: "invalid_grant" }, { status: 400 });
+        // Like OpenAI, this one leaves the email out.
+        const claims = { ...given.person, ...(given.nonce ? { nonce: given.nonce } : {}) };
+        const idToken = await new SignJWT(claims)
+          .setProtectedHeader({ alg: "RS256", kid: "one" })
+          .setIssuer(ISSUER)
+          .setAudience("test")
+          .setIssuedAt()
+          .setExpirationTime("5m")
+          .sign(privateKey);
+        return Response.json({
+          access_token: given.person.sub,
+          id_token: idToken,
+          token_type: "Bearer",
+          expires_in: 300,
+        });
+      }
+      if (url.pathname === "/me") return Response.json(person);
+      return new Response("Not found", { status: 404 });
+    },
+  });
+}
+
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const write = (file: string, rows: unknown[]) => {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${rows.map((row) => JSON.stringify(row)).join("\n")}\n`);
+};
+
+/** Three invented weeks of Claude logs. Cowork and Claude Code write the same kind of file. */
+function inventClaude(folderOf: (session: string) => string, path: string, first = 0): void {
+  for (let day = 1; day <= 20; day += 1) {
+    const sessionId = id(first + day);
+    const base = { sessionId, cwd: "/work/hush-hush" };
+    const at = (minute: number) => new Date(Date.UTC(2026, 9, day, 15, minute)).toISOString();
+    const rows: unknown[] = [];
+    for (let turn = 0; turn < 12; turn += 1) {
+      const call = `${first}-${day}-${turn}`;
+      const user = { ...base, type: "user" };
+      rows.push(
+        {
+          ...user,
+          timestamp: at(turn * 4),
+          message: { role: "user", content: "please build the hush-hush thing" },
+        },
+        {
+          ...base,
+          type: "assistant",
+          timestamp: at(turn * 4 + 1),
+          message: {
+            id: call,
+            model: "claude-opus-5-6",
+            content: [
+              {
+                type: "tool_use",
+                id: call,
+                name: "Write",
+                input: { file_path: path, content: "line\n".repeat(90) },
+              },
+            ],
+            usage: { input_tokens: 9, output_tokens: 6_000, cache_read_input_tokens: 90_000 },
+          },
+        },
+        {
+          ...user,
+          timestamp: at(turn * 4 + 2),
+          message: { role: "user", content: [{ type: "tool_result", tool_use_id: call }] },
+        },
+      );
+    }
+    write(join(folderOf(sessionId), `${sessionId}.jsonl`), rows);
+  }
+}
+
+function inventCodex(folder: string): void {
+  const row = (minute: number, type: string, payload: unknown) => ({
+    timestamp: new Date(Date.UTC(2026, 10, 2, 15, minute)).toISOString(),
+    type,
+    payload,
+  });
+  const said = [{ type: "text", text: "fix the hush-hush sheet" }];
+  write(join(folder, "2026/11/02/rollout-2026-11-02-one.jsonl"), [
+    row(0, "session_meta", { id: id(900), cwd: "/work/hush-hush" }),
+    row(0, "turn_context", { model: "gpt-6.3-astra" }),
+    row(1, "event_msg", { type: "item_completed", item: { type: "UserMessage", content: said } }),
+    row(2, "token_usage_record", {
+      response_id: "r1",
+      usage: { input_tokens: 100, output_tokens: 5_000 },
+    }),
+  ]);
+}
+
+/** Drops a real folder on the page, the way a file manager does. */
+async function dropFolder(page: Page, folder: string) {
+  const box = await page.locator(".drop").boundingBox();
+  if (!box) throw new Error("There is nowhere to drop a folder.");
+  const devtools = await page.context().newCDPSession(page);
+  for (const type of ["dragEnter", "dragOver", "drop"] as const)
+    await devtools.send("Input.dispatchDragEvent", {
+      type,
+      x: box.x + box.width / 2,
+      y: box.y + 40,
+      data: { items: [], files: [folder], dragOperationsMask: 1 },
+    });
+}
+
+const signIn = async (page: Page) => {
+  await page.goto(SITE);
+  await page
+    .getByRole("button", { name: /ChatGPT/ })
+    .first()
+    .click();
+  await page.waitForURL("**/me");
+};
+
+try {
+  const data = join(root, "pg");
+  run("initdb", ["-D", data, "-U", "postgres", "--auth=trust"]);
+  running.push(spawn("postgres", ["-D", data, "-p", PG_PORT, "-k", root], { stdio: "ignore" }));
+  const DATABASE_URL = `postgres://postgres@localhost:${PG_PORT}/postgres`;
+  for (
+    let i = 0;
+    spawnSync("pg_isready", ["-h", "localhost", "-p", PG_PORT]).status !== 0;
+    i += 1
+  ) {
+    if (i > 50) throw new Error("Postgres didn't start.");
+    await Bun.sleep(200);
+  }
+  run("bun", ["scripts/migrate.ts"], { DATABASE_URL });
+  const oidc = await provider();
+  const server = spawn("bunx", ["next", "start", "-p", "3911"], {
+    env: {
+      ...process.env,
+      DATABASE_URL,
+      BETTER_AUTH_URL: SITE,
+      BETTER_AUTH_SECRET: "only-for-this-test-only-for-this-test",
+      CHATGPT_CLIENT_ID: "test",
+      CHATGPT_CLIENT_SECRET: "test",
+      CHATGPT_DISCOVERY_URL: `${ISSUER}/.well-known/openid-configuration`,
+    },
+    stdio: ["ignore", "inherit", "inherit"],
+  });
+  running.push(server);
+  for (let i = 0; !(await fetch(SITE).catch(() => null))?.ok; i += 1) {
+    if (i > 100) throw new Error("The site didn't start.");
+    await Bun.sleep(200);
+  }
+
+  const browser = await chromium.launch();
+  const ann = await (
+    await browser.newContext({ viewport: { width: 1280, height: 900 } })
+  ).newPage();
+  const problems: string[] = [];
+  ann.on("pageerror", (error) => problems.push(error.message));
+
+  await signIn(ann);
+  check("a new person signs in without an email", await ann.getByText("Ann Example").count());
+  await ann.screenshot({ path: join(shots, "me-empty.png"), fullPage: true });
+
+  // Every upload the page makes, to compare with what's on disk.
+  const sent: string[] = [];
+  ann.on("request", (request) => {
+    if (request.url().endsWith("/api/upload")) sent.push(request.postData() ?? "");
+  });
+  const home = join(root, "home");
+  const code = join(home, ".claude/projects");
+  const codex = join(home, ".codex/sessions");
+  const cowork = join(home, "Library/Application Support/Claude/local-agent-mode-sessions");
+  inventClaude(() => join(code, "-work-app"), "/work/hush-hush/app.ts");
+  inventCodex(codex);
+  inventClaude(
+    (session) => join(cowork, id(801), id(802), `local_${session}`, ".claude/projects/-sessions-x"),
+    "/work/hush-hush/report.md",
+    100,
+  );
+  const receipt = ann.locator(".receipt");
+  const pick = (page: Page, folder: string) =>
+    page.locator('input[type="file"]').setInputFiles(folder);
+
+  await pick(ann, shots);
+  await ann.getByText("There are no chats in that folder").waitFor();
+  check("the wrong folder says so", sent.length === 0);
+  await pick(ann, code);
+  await receipt.getByText("20 sessions").waitFor();
+  await dropFolder(ann, codex);
+  await receipt.getByText("21 sessions").waitFor();
+  check("picking one app and dropping another adds them up", true);
+  await dropFolder(ann, code);
+  await ann.getByText("Counting on your computer").waitFor({ state: "detached" });
+  await receipt.getByText("21 sessions").waitFor();
+  check("the same folder twice counts once", true);
+  check("nothing is sent before Send", sent.length === 0);
+  await ann.screenshot({ path: join(shots, "receipt.png"), fullPage: true });
+  await receipt.getByRole("button", { name: /send/i }).click();
+  await ann.getByRole("link", { name: /play it/i }).waitFor({ timeout: 15_000 });
+  check("the numbers land and the story is ready", sent.length === 1);
+  check("no prompt, path or project name was sent", !/hush|work|please build/i.test(sent.join()));
+  await ann.screenshot({ path: join(shots, "me.png"), fullPage: true });
+
+  const poster = await ann.request.get(`${SITE}/api/poster`);
+  check("the poster is a PNG", poster.headers()["content-type"] === "image/png");
+  writeFileSync(join(shots, "poster.png"), await poster.body());
+  const cards = await Promise.all(
+    ["books", "words", "nonsense"].map((card) =>
+      ann.request.get(`${SITE}/api/poster?card=${card}`),
+    ),
+  );
+  check(
+    "each card has its own picture",
+    cards.map((card) => card.status()).join() === "200,200,404" &&
+      !(await cards[0]?.body())?.equals((await cards[1]?.body()) ?? Buffer.of()),
+  );
+  await ann.goto(`${SITE}/me/story`);
+  check("the story plays", await ann.getByText(/Ann Example|2026/).count());
+
+  await ann.goto(`${SITE}/me`);
+  check(
+    "notes are off by default",
+    !(await ann
+      .locator('input[value="notes"]')
+      .isChecked()
+      .catch(() => false)),
+  );
+  await ann.getByRole("button", { name: /make a link/i }).click();
+  const address = ann.getByText(`${SITE}/s/`);
+  await address.waitFor();
+  const link = (await address.textContent())?.trim() ?? "";
+  const stranger = await (await browser.newContext()).newPage();
+  check("a stranger can watch the link", (await stranger.goto(link))?.status() === 200);
+  const image = await stranger.locator('meta[property="og:image"]').first().getAttribute("content");
+  const preview = await stranger.request.get(image ?? "");
+  check("the link unfurls with an image", preview.headers()["content-type"] === "image/png");
+  writeFileSync(join(shots, "preview.png"), await preview.body());
+  check(
+    "a stranger can't get the poster",
+    (await stranger.request.get(`${SITE}/api/poster`)).status() === 401,
+  );
+  for (const origin of ["https://evil.example", "null", ""])
+    check(
+      `another site can't upload as you (${origin || "no origin"})`,
+      (
+        await ann.request.post(`${SITE}/api/upload`, {
+          data: sent[0],
+          headers: { "content-type": "application/json", ...(origin && { origin }) },
+        })
+      ).status() === 403,
+    );
+
+  person = { sub: "bob", name: "Bob Example" };
+  const bob = await (await browser.newContext()).newPage();
+  await signIn(bob);
+  check(
+    "someone else sees none of it",
+    (await bob.getByRole("link", { name: /play it/i }).count()) === 0,
+  );
+  await pick(bob, cowork);
+  await bob.locator(".receipt").getByText("20 sessions").waitFor();
+  await bob.getByRole("button", { name: /send/i }).click();
+  await bob.getByRole("link", { name: /play it/i }).waitFor({ timeout: 15_000 });
+  await bob.goto(`${SITE}/me`);
+  check(
+    "someone who only uses Cowork gets a story with no engineers in it",
+    (await bob.locator('input[value="cooked"]').count()) === 1 &&
+      (await bob.locator('input[value="legends"], input[value="today"]').count()) === 0,
+  );
+
+  // Four sign-ins this quickly from one address would be refused, so the phone gets its own.
+  const phone = await (
+    await browser.newContext({
+      ...devices["iPhone 15"],
+      extraHTTPHeaders: { "x-forwarded-for": "203.0.113.9" },
+    })
+  ).newPage();
+  await signIn(phone);
+  check(
+    "a phone says to use the computer",
+    await phone.getByText("Your chats are on your computer, not your phone").count(),
+  );
+
+  const mac = await webkit.launch();
+  const safari = await (
+    await mac.newContext({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.10" } })
+  ).newPage();
+  await signIn(safari);
+  await safari.getByRole("button", { name: "Claude Cowork" }).click();
+  check(
+    "Safari sends Cowork people to Chrome",
+    await safari.getByText("Open this page in Chrome or Edge").count(),
+  );
+  await safari.getByRole("button", { name: "Claude Code" }).click();
+  await pick(safari, code);
+  await safari.locator(".receipt").getByText("20 sessions").waitFor();
+  check("Safari reads Claude Code", true);
+  await mac.close();
+
+  await ann.getByRole("button", { name: /turn off/i }).click();
+  await ann.getByRole("button", { name: /make a link/i }).waitFor();
+  check("a link that's turned off stops working", (await stranger.goto(link))?.status() === 404);
+
+  await ann.getByRole("button", { name: "Delete account" }).click();
+  await ann.getByRole("button", { name: "Delete everything" }).click();
+  await ann.waitForURL(`${SITE}/`);
+  person = { sub: "ann", name: "Ann Example" };
+  await signIn(ann);
+  check(
+    "deleting an account deletes its numbers",
+    (await ann.getByRole("link", { name: /play it/i }).count()) === 0,
+  );
+  check(`no page errors ${problems.join("; ")}`, problems.length === 0);
+  await browser.close();
+  oidc.stop(true);
+} finally {
+  for (const child of running) child.kill();
+  await Bun.sleep(500);
+  rmSync(root, { recursive: true, force: true });
+}
+process.exit(0);

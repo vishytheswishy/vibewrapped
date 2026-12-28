@@ -1,0 +1,315 @@
+/* The kitchen shares its inks and cell grid with the room. */
+.kitchen {
+  --fg: #2a2233;
+  --bg: #fffdf6;
+  --mono: var(--font-geist-pixel-square);
+  --text: var(--font-geist-pixel-square);
+  --title: "Pixelify Sans", sans-serif;
+  font-family: var(--text);
+}
+.kitchen .stage {
+  --mx: clamp(14px, 3.2vw, 64px);
+  --base: max(16px, env(safe-area-inset-bottom));
+}
+.kitchen .track {
+  gap: 4px;
+}
+.kitchen .track span {
+  box-shadow: none;
+  background: #fffdf6;
+  height: 5px;
+}
+.kitchen .track i {
+  background: #2a2233;
+}
+.kitchen .hud {
+  gap: 8px;
+}
+.kitchen .logo {
+  font: 700 clamp(22px, 2.6vw, 40px) / 1 var(--title);
+  letter-spacing: -0.07em;
+  transform: none;
+}
+.kitchen .year,
+.kitchen .tag,
+.kitchen .count {
+  font: 500 clamp(14px, 1.25vw, 20px) / 1 var(--text);
+  text-transform: none;
+  opacity: 1;
+  letter-spacing: -0.02em;
+}
+.kitchen .tag {
+  padding: 6px 9px;
+  background: var(--bg);
+  max-width: 30%;
+}
+.kitchen .hud :is(button, a:not(.logo)),
+.kitchen .stage nav button,
+.kitchen .end-actions .button {
+  border: 0;
+  border-radius: 0;
+  backdrop-filter: none;
+  font: 500 clamp(14px, 1.25vw, 19px) / 1 var(--text);
+  color: var(--fg);
+  background: var(--bg);
+}
+.kitchen .stage nav button,
+.kitchen .end-actions .button {
+  box-shadow: 3px 3px #2a223346;
+}
+.kitchen .count {
+  background: var(--bg);
+  padding-inline: 12px;
+  min-height: 44px;
+  box-shadow: 3px 3px #2a223346;
+}
+.kitchen .count b {
+  font-weight: 500;
+}
+.kitchen .stage nav .explain {
+  padding-inline: 0;
+  box-shadow: none;
+}
+.kitchen .stage nav button:last-child:not(.explain),
+.kitchen .end-actions .button:not(.quiet) {
+  background: var(--fg);
+  color: var(--bg);
+}
+.kitchen .stage :is(button, a):hover {
+  color: var(--fg);
+  background: #ffd95e;
+}
+.kitchen .stage :where(dialog) h2 {
+  font-weight: 700;
+  text-transform: none;
+}
+.kitchen .stage:has(.end-actions)::before {
+  display: none;
+}
+.tall {
+  --plume0: url(/art/steam-tall-0.png);
+  --plume1: url(/art/steam-tall-1.png);
+  --plume2: url(/art/steam-tall-2.png);
+}
+.wide {
+  --plume0: url(/art/steam-wide-0.png);
+  --plume1: url(/art/steam-wide-1.png);
+  --plume2: url(/art/steam-wide-2.png);
+}
+.steam {
+  background-image: var(--plume0);
+  animation: vapour 1.55s steps(1) infinite;
+}
+@keyframes vapour {
+  33% {
+    background-image: var(--plume1);
+    translate: 0 calc(-1 * var(--cell));
+  }
+  66% {
+    background-image: var(--plume2);
+    translate: 0 calc(-2 * var(--cell));
+  }
+}
+@keyframes attach {
+  from {
+    visibility: hidden;
+    translate: 0 calc(-6 * var(--cell));
+  }
+  1% {
+    visibility: visible;
+  }
+  66% {
+    translate: 0 var(--cell);
+  }
+  to {
+    translate: 0 0;
+  }
+}
+@media (max-width: 600px) {
+  .kitchen .hud {
+    gap: 4px;
+  }
+  .kitchen .count {
+    gap: 8px;
+    padding-inline: 8px;
+  }
+  .kitchen .tag {
+    padding-inline: 6px;
+  }
+  .kitchen .stage nav .again {
+    padding-inline: 7px;
+  }
+  .kitchen .end-actions .button {
+    padding-inline: 12px;
+  }
+}
+.kitchen .interior {
+  mask-size: calc(var(--cell) * 4) calc(var(--cell) * 4);
+  animation: dissolve 0.32s steps(1);
+}
+.kitchen .stage:has(.wide) .end-actions {
+  bottom: var(--base);
+  left: auto;
+  transform: none;
+  right: calc(var(--mx) + clamp(114px, 10vw, 173px));
+}
+.still,
+.caption,
+.changes {
+  position: absolute;
+}
+.still {
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+.caption {
+  font: 400 1em / 1.08 var(--text);
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.display {
+  font: 700 1em / 1.04 var(--title);
+  letter-spacing: -0.037em;
+}
+.land {
+  animation: attach 0.2s steps(4) backwards;
+}
+.kitchen .interior.finished,
+.finished .land {
+  animation: none;
+}
+.kitchen .stage dialog a:not(.button) {
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+  color: #2f604c;
+}
+.kitchen .hud .share-trigger {
+  padding: 0 12px;
+  background: #2a2233;
+  color: #fffdf6;
+}
+.kitchen .tag:empty {
+  visibility: hidden;
+}
+.kitchen .stage dialog {
+  padding: clamp(20px, 4vw, 36px);
+}
+.changes {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 0 3% 1em 0;
+  font-size: max(15px, calc(5.25 * var(--cell)));
+  line-height: 1.22;
+  user-select: text;
+}
+.wide .changes {
+  font-size: max(16px, calc(6.3 * var(--cell)));
+}
+.interior .changes h2 {
+  font: 700 1.34em / 1.1 var(--title);
+  letter-spacing: -0.04em;
+  margin-bottom: 0.3em;
+}
+.changes article + article {
+  border-top: 2px dotted #bcb2b6;
+  padding-top: 0.8em;
+  margin-top: 0.8em;
+}
+.changes p + p {
+  margin-top: 0.3em;
+  color: #863415;
+}
+.interior .changes h2 span {
+  display: inline-block;
+  padding: 3px 6px;
+  background: #ffd6de;
+  font: 400 0.75em var(--text);
+}
+.changes .buff {
+  background: #d2eec7;
+}
+@media (max-width: 360px) {
+  .kitchen .count {
+    gap: 4px;
+    padding-inline: 4px;
+    font-size: 14px;
+  }
+  .kitchen .hud .share-trigger {
+    padding: 0 6px;
+  }
+  .kitchen .stage nav .again {
+    gap: 2px;
+    padding-inline: 4px;
+  }
+}
+.base {
+  z-index: -2;
+}
+.exposure {
+  z-index: -1;
+  animation: expose 0.8s steps(8) 0.12s backwards;
+  visibility: hidden;
+}
+@keyframes expose {
+  from {
+    background-position-y: 0;
+    visibility: visible;
+  }
+  to {
+    background-position-y: var(--travel);
+    visibility: visible;
+  }
+}
+.land.grow {
+  animation: rise 0.42s steps(6) backwards;
+}
+.land.bar,
+.land.race {
+  animation: draw 0.54s steps(9) backwards;
+}
+.land.race {
+  animation-duration: 1.85s;
+  animation-timing-function: steps(24);
+}
+.land.duck {
+  animation: fall 0.4s steps(4) backwards;
+}
+@keyframes rise {
+  from {
+    clip-path: inset(100% 0 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes draw {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes fall {
+  from {
+    visibility: hidden;
+    translate: 0 calc(-48 * var(--cell));
+  }
+  1% {
+    visibility: visible;
+  }
+  75% {
+    translate: 0 calc(4 * var(--cell));
+  }
+  to {
+    translate: 0;
+  }
+}
+.kitchen .finished .land {
+  animation: none;
+}
+#night .caption {
+  isolation: isolate;
+}
