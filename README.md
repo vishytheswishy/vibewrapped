@@ -77,9 +77,9 @@ bun run dev
 
 `/demo` plays the whole story with invented data and needs no account.
 
-| Command                               | What it does                                                       |
-| ------------------------------------- | ------------------------------------------------------------------ |
-| `bun run check`                       | Lint, types and tests                                              |
+| Command                               | What it does                                                                    |
+| ------------------------------------- | ------------------------------------------------------------------------------- |
+| `bun run check`                       | Lint, types and tests                                                           |
 | `bun run build && bun scripts/e2e.ts` | Signs in, picks folders, sends, shares and deletes in a real browser, all local |
 
 Sign-in callback URLs are `<site>/api/auth/callback/github`, `/google` and `/chatgpt`. ChatGPT sign-in needs

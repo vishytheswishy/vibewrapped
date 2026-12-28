@@ -187,9 +187,6 @@
   .track .current {
     transform: none;
   }
-  .hud button {
-    display: none;
-  }
 }
 .stage nav .explain {
   padding-inline: 6px;

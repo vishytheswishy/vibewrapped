@@ -145,8 +145,14 @@ function print(story: Story, requested: SceneId, tall: boolean) {
         >
           vibewrapped
         </span>
+        <span style={{ fontSize: tall ? 29 : 20, backgroundColor: "#fffdf6", padding: "5px 10px" }}>
+          wrappedvibes.com
+        </span>
         <span style={{ backgroundColor: "#fffdf6", fontSize: tall ? 31 : 21, padding: "5px 13px" }}>
-          {Array.from(story.name).slice(0, 23).join("")} · {story.year}
+          {Array.from(story.name)
+            .slice(0, tall ? 14 : 23)
+            .join("")}{" "}
+          · {story.year}
         </span>
       </div>
       {layout?.text.map(({ value, size, bold, angle, x, y, color, width: w, align }) => (
@@ -184,19 +190,20 @@ function print(story: Story, requested: SceneId, tall: boolean) {
             left: (layout.cx - (tall ? 49 : 79)) * cell,
             top: (layout.y - (tall ? 53 : 86)) * cell,
             width: (tall ? 98 : 158) * cell,
-            fontSize: tall ? 27 : 15,
+            fontSize: tall ? 25 : 14,
             lineHeight: 1.14,
           }}
         >
-          {story.notes?.map(({ kind, title, evidence }) => (
+          {story.notes?.map(({ kind, title, evidence, advice }) => (
             <div
               key={title}
-              style={{ display: "flex", flexDirection: "column", marginBottom: tall ? 20 : 10 }}
+              style={{ display: "flex", flexDirection: "column", marginBottom: tall ? 16 : 8 }}
             >
               <span style={{ fontFamily: "Pixelify", fontWeight: 700, fontSize: tall ? 35 : 19 }}>
                 {kind} · {title}
               </span>
               <span>{evidence}</span>
+              {advice && tall && <span style={{ color: "#863415" }}>{advice}</span>}
             </div>
           ))}
         </div>

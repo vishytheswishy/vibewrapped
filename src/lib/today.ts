@@ -20,12 +20,28 @@ export const TODAY: readonly {
   commits: number;
 }[] = [
   {
+    name: "Peter Steinberger",
+    login: "steipete",
+    known: "OpenClaw",
+    language: "TypeScript",
+    lines: 16_266_194,
+    commits: 88_816,
+  },
+  {
     name: "Jesse Vincent",
     login: "obra",
     known: "Superpowers",
     language: "Go",
     lines: 5_114_802,
     commits: 26_892,
+  },
+  {
+    name: "Garry Tan",
+    login: "garrytan",
+    known: "gstack",
+    language: "TypeScript",
+    lines: 4_379_336,
+    commits: 21_463,
   },
   {
     name: "Theo Browne",
@@ -50,6 +66,14 @@ export const TODAY: readonly {
     language: "Rust",
     lines: 1_866_176,
     commits: 9_837,
+  },
+  {
+    name: "Mario Zechner",
+    login: "badlogic",
+    known: "pi",
+    language: "TypeScript",
+    lines: 1_567_652,
+    commits: 9_355,
   },
   {
     name: "David Heinemeier Hansson",

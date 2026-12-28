@@ -22,6 +22,11 @@ export const providers = [
 ].filter((provider) => provider !== undefined);
 export type Provider = (typeof providers)[number];
 
+/** Signing in is all the site needs a provider for, so the keys it hands over aren't kept. */
+const withoutKeys = async <T extends object>(account: T) => ({
+  data: { ...account, accessToken: null, refreshToken: null, idToken: null },
+});
+
 export const auth = betterAuth({
   baseURL: SITE_URL,
   secret: env.BETTER_AUTH_SECRET,
@@ -29,6 +34,9 @@ export const auth = betterAuth({
   socialProviders: { ...(github && { github }), ...(google && { google }) },
   user: { deleteUser: { enabled: true } },
   account: { accountLinking: { enabled: true, allowDifferentEmails: true } },
+  databaseHooks: {
+    account: { create: { before: withoutKeys }, update: { before: withoutKeys } },
+  },
   plugins: [
     genericOAuth({
       config: chatgpt

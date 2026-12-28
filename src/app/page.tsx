@@ -3,6 +3,8 @@ import { YEAR } from "../lib/site.ts";
 import { Logo } from "../ui/Logo.tsx";
 import { SignIn } from "./sign-in.tsx";
 
+const SOURCE_IS_PUBLIC = false;
+
 export default function Home() {
   return (
     <main className="home">
@@ -25,7 +27,6 @@ export default function Home() {
                     {
                       "--col": letter % 13,
                       "--row": i % 5,
-                      "--sheet": Math.floor(letter / 13),
                       animationDelay: `${0.1 + 0.075 * i}s`,
                     } as CSSProperties
                   }
@@ -51,9 +52,21 @@ export default function Home() {
       </section>
       <footer>
         <p>
-          Prompts, code and file names never leave your computer. Your story is private until you
-          share it.
+          Your chats, prompts, code and file names stay on your computer. Your story is private
+          until you share it.
         </p>
+        <nav aria-label="More">
+          <a href="/privacy">Privacy</a>
+          {SOURCE_IS_PUBLIC && (
+            <a
+              href="https://github.com/vishytheswishy/vibewrapped"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Source on GitHub
+            </a>
+          )}
+        </nav>
       </footer>
     </main>
   );

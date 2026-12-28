@@ -137,15 +137,18 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
   const span = wide ? Math.min(w * 0.411, 223) : Math.min(w - 9, 145);
   const head = wide ? Math.min(16, span * 0.084) : 9;
   const mid = wide ? 11 : 7;
-  const noteY = wide ? h * 0.708 : Math.min(h * 0.799, h - ((actions ? 112 : 61) / cell + 22));
+  const noteY = wide
+    ? h * 0.708
+    : Math.min(h * 0.799, h - ((actions ? 122 : 61) / cell + (w >= 147 ? 29 : 22)));
   const mode = wide ? "wide" : "tall";
   let y = cy;
   if (scene === "main") y += wide ? -31 : -20;
   if (scene === "intro" || scene === "time") y += wide ? 0 : -5;
   if (scene === "night") y += wide ? 0 : 2;
-  if (scene === "tools") y += wide ? 0 : 1;
+  if (scene === "tools") y += wide ? 0 : 4;
   if (scene === "words") y += wide ? -33 : -5;
   if (scene === "today") y += wide ? 47 : 31;
+  if (scene === "streak") y += 7;
   if (scene === "legends") y += wide ? 42 : 25;
   if (scene === "notes") y += wide ? 0 : 10;
   if (scene === "marathon") y += wide ? 0 : -49;
@@ -164,7 +167,7 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
   function magnets(value: string, center: number, at: number, width: number, max: number) {
     const chars = Array.from(value);
     const fit = Math.min(max, width / chars.reduce((sum, c) => sum + advance(c), 0));
-    const s = sizes.find((v) => v <= fit + 0.6) ?? 16;
+    const s = sizes.find((v) => v <= fit + 0.45) ?? 8;
     if (fit < 7.5) {
       say(value, center, at, width, Math.min(max * 1.3, fit * 1.56), true, 0.59);
       return Math.ceil(fit);
@@ -209,8 +212,8 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
     image(`${tone}-note-${u}`, lx, ty, u * 11, u * 5, 1.46);
     const titleSize = Math.min(0.8, 15 / Math.max(1, title.length)) * u;
     const size = Math.min(0.56, Math.max(0.43, 26 / Math.max(1, body.length))) * u;
-    const lineCount = body.length * size * 0.5 > u * 8.6 ? 2 : 1;
-    const offset = title && body ? lineCount * size * 0.51 : 0;
+    const lineCount = Math.max(1, Math.ceil((body.length * size * 0.5) / (u * 8.6)));
+    const offset = title && body ? lineCount * size * 0.54 : 0;
     if (title)
       say(
         title,
@@ -363,7 +366,7 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
             cx + (i - 2) * (wide ? 55 : 27),
             base + (wide ? 11 : 9),
             wide ? 40 : 22,
-            wide ? 7 : 5,
+            wide ? 7.5 : 5.5,
             true,
             0.76,
           );
@@ -384,7 +387,7 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
       break;
     }
     case "tools": {
-      title(big, wide ? h * 0.32 : h * 0.176);
+      title(big, wide ? h * 0.32 : h * 0.171);
       story.tools?.slice(0, 6).forEach(({ tool, uses }, i) => {
         const q = wide ? 24 : 12;
         const ty = y + (-1.86 + i * 1.09) * q;
@@ -525,11 +528,13 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
       headline(big, unit, wide ? h * 0.318 : h * 0.194, wide ? 48 : 20);
       const lanes = leaders(story, current);
       const max = Math.max(...lanes.map((row) => row.lines), 1);
-      const len = wide ? 202 : 100;
+      const len = wide ? 217 : current ? 114 : 100;
       const start = wide ? y - (current ? 142 : 121) : y - (current ? 74 : 64);
       const step = wide ? (current ? 26 : 29) : 17;
       say(
-        current ? "Lines per day · square root scale" : "Lines added",
+        current
+          ? `You + ${lanes.length - 1} of ${story.today?.field.length} · square root scale`
+          : "Lines added · square root scale",
         cx,
         start - (wide ? 16 : 9),
         len,
@@ -542,22 +547,22 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
         const ty = start + i * step;
         const color = me ? "#863415" : ink;
         const font = wide ? 9 : 5.2;
-        const delay = 0.6 + i * 0.12;
+        const delay = 0.52 + i * 0.105;
         say(
           name,
           cx - len / 2,
           ty,
-          len * (current ? 0.546 : 0.715),
-          font,
+          len * (current ? 0.565 : 0.715),
+          name.length > 20 ? font * 0.875 : font,
           true,
           delay,
           "left",
           color,
         );
         if (current)
-          say(language ?? "—", cx + len * 0.167, ty, len * 0.28, wide ? 7.6 : 4.7, false, delay);
+          say(language ?? "—", cx + len * 0.184, ty, len * 0.233, wide ? 7.6 : 4.7, false, delay);
         say(n(lines), cx + len / 2, ty, len * 0.25, font, true, delay, "right", color);
-        const width = Math.round(len * (current ? Math.sqrt(lines / max) : lines / max));
+        const width = Math.round(len * Math.sqrt(lines / max));
         const layer = image(
           (current ? "spine" : "pencil") +
             (me ? 0 : 1 + lanes.slice(0, i).filter((l) => l.name !== "You").length),
@@ -565,7 +570,7 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
           ty + (wide ? 6 : 3),
           width,
           10,
-          delay,
+          me ? 1.14 : delay,
           260 - width,
           0,
           260,
@@ -604,7 +609,10 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
           level === "ash" || level === "charred" ? "#fffdf6" : ink,
           -3,
         );
-      } else title(result?.kind ?? big);
+      } else {
+        say("Your final form", left, h * (wide ? 0.23 : 0.15), span, head, true);
+        say(result?.kind ?? big, left, h * (wide ? 0.36 : 0.22), span, head * 1.12, true, 0.45);
+      }
       note(level ? (result?.kind ?? "") : "", result?.line ?? human, "cooked");
       break;
     }
@@ -620,8 +628,8 @@ function leaders(story: Story, current: boolean) {
     (a, b) => Math.abs(a.lines - you.lines) - Math.abs(b.lines - you.lines),
   );
   const fixed = current
-    ? ["steipete", "mitchellh", "karpathy"].map((login) =>
-        field.find((person) => person.login === login),
+    ? ["Peter Steinberger", "Mitchell Hashimoto", "Andrej Karpathy"].map((name) =>
+        field.find((person) => person.name === name),
       )
     : [field.at(-1), field[Math.floor(field.length / 2)], field[0]];
   const selected = Array.from(new Set([...fixed, ...nearest].filter((p) => p !== undefined))).slice(

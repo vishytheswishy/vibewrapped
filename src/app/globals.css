@@ -266,7 +266,7 @@ body:has(.page)::before {
   }
   .welcome h1 {
     font-size: clamp(40px, 11.1vw, 70px);
-    margin: 0 auto clamp(218px, 38svh, 485px);
+    margin: 0 auto clamp(218px, 37svh, 485px);
   }
   .letters {
     justify-content: center;
@@ -301,14 +301,7 @@ body:has(.page)::before {
     font-size: 15px;
   }
 }
-@media (max-width: 375px) {
-  .letters {
-    --size: 48px;
-    --a: url(/art/letters-0-16.png);
-    --b: url(/art/letters-1-16.png);
-  }
-}
-@media (min-width: 376px) and (max-width: 400px) {
+@media (max-width: 400px) {
   .letters {
     --size: 48px;
     --a: url(/art/letters-0-16.png);
@@ -516,4 +509,13 @@ body:has(.page)::before {
   .button:hover {
     translate: none;
   }
+}
+
+.home footer p {
+  flex: 1 1 60%;
+}
+.home footer nav {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
 }

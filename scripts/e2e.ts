@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import pg from "pg";
 import { chromium, devices, type Page, webkit } from "playwright";
 
 const SITE = "http://localhost:3911";
@@ -221,6 +222,13 @@ try {
   check("a new person signs in without an email", await ann.getByText("Ann Example").count());
   await ann.screenshot({ path: join(shots, "me-empty.png"), fullPage: true });
 
+  const db = new pg.Client(DATABASE_URL);
+  await db.connect();
+  const { rows } = await db.query(
+    "select count(*)::int as n, count(coalesce(access_token, refresh_token, id_token))::int as keys from account",
+  );
+  await db.end();
+  check("the sign-in provider's keys aren't kept", rows[0].n === 1 && rows[0].keys === 0);
   // Every upload the page makes, to compare with what's on disk.
   const sent: string[] = [];
   ann.on("request", (request) => {

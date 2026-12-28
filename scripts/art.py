@@ -1,5 +1,5 @@
-"""Bake the kitchen for vibewrapped. Run from the project root with
-blender -b --factory-startup -P scripts/art.py [-- books cook cooked magnets notes].
+"""Bake the rooms for vibewrapped. Run from the project root with
+blender -b --factory-startup -P scripts/art.py [-- motion books cook cooked magnets paper].
 Only indexed PNGs ship. Requires Blender 5, uv and the installed Pixelify font.
 """
 
@@ -1501,7 +1501,7 @@ def pinboard():
 
 def strips():
     for typ in ["pencil", "spine", "tower"]:
-        for i, c in enumerate(([21, 14] if typ == "tower" else [8, 19, 2, 16, 22])):
+        for i, c in enumerate([21, 14] if typ == "tower" else [8, 19, 2, 16, 22]):
             reset()
             if typ == "tower":
                 box(19 if i == 0 else 7, (0, 0, 0), (3.82, 0.9, 120))
@@ -1803,4 +1803,7 @@ if __name__ == "__main__":
     if "strips" in tasks:
         strips()
     if "motion" in tasks:
-        manifest.write_text(json.dumps(sheet, indent=2, sort_keys=True) + "\n")
+        rows = [
+            f'  "{name}": {json.dumps(rect)}' for name, rect in sorted(sheet.items())
+        ]
+        manifest.write_text("{\n" + ",\n".join(rows) + "\n}\n")

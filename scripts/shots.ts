@@ -1,8 +1,8 @@
-/** bun scripts/shots.ts [http://localhost:3111/demo] [shots/astra] [calm] */
+/** bun scripts/shots.ts [http://localhost:3111/demo] [shots/stage2] [calm] */
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 
-const [url = "http://localhost:3111/demo", folder = "shots/astra", mode] = process.argv.slice(2);
+const [url = "http://localhost:3111/demo", folder = "shots/stage2", mode] = process.argv.slice(2);
 const calm = mode === "calm";
 const browser = await chromium.launch();
 try {
@@ -40,7 +40,7 @@ try {
       await page.getByRole("button", { name: "Replay" }).click();
       const sheet = await page.evaluate(
         async ({ images, width, height }) => {
-          const columns = width < height ? 5 : 3;
+          const columns = 4;
           const canvas = document.createElement("canvas");
           canvas.width = (width + 8) * columns;
           canvas.height = (height + 8) * Math.ceil(images.length / columns);

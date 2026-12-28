@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { SceneId } from "../lib/story.ts";
 import { cardPicture, postLinks, sharePicture } from "./share.ts";
 
@@ -12,23 +12,23 @@ export interface Sharing {
 
 export function ShareRow({ scene, share }: { scene: SceneId; share: Sharing }) {
   const [status, setStatus] = useState("");
-  const [picture, setPicture] = useState<File>();
+  const picture = useRef<Promise<File> | null>(null);
   const [busy, setBusy] = useState(false);
   const load = async () => {
-    if (busy || picture) return;
+    if (picture.current) return picture.current.catch(() => undefined);
     setBusy(true);
     try {
-      const file = await cardPicture(scene, share.year);
-      setPicture(file);
-      return file;
+      picture.current = cardPicture(scene, share.year);
+      return await picture.current;
     } catch {
+      picture.current = null;
       setStatus("Couldn’t make the picture. Try again.");
     } finally {
       setBusy(false);
     }
   };
   const send = async () => {
-    const file = picture ?? (await load());
+    const file = await load();
     if (!file) return;
     try {
       const result = await sharePicture(file, share.text);
