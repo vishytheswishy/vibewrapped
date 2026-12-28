@@ -247,6 +247,8 @@ export class Survey {
   readonly #phrases = new Map<string, number>();
   filesRead = 0;
   linesSkipped = 0;
+  /** Logs that couldn't be opened. Browsers refuse one that changed after it was chosen. */
+  readonly unread: string[] = [];
 
   constructor(readonly options: Options) {}
 

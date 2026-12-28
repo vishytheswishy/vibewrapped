@@ -8,7 +8,13 @@ export interface Job {
 }
 export type Report =
   | { state: "counting"; done: number }
-  | { state: "counted"; sessions: SessionSample[]; phrase?: { phrase: string; times: number } };
+  | {
+      state: "counted";
+      sessions: SessionSample[];
+      phrase?: { phrase: string; times: number };
+      /** Files that changed after they were chosen, which a browser won't open. */
+      unread: string[];
+    };
 
 async function* chunksOf(file: File): AsyncGenerator<Uint8Array> {
   // Safari can't loop over a stream directly.
@@ -25,6 +31,7 @@ self.onmessage = async ({ data: { files, year } }: MessageEvent<Job>) => {
       size: file.size,
       modified: file.lastModified,
       chunks: () => chunksOf(file),
+      slice: async (from, to) => new Uint8Array(await file.slice(from, to).arrayBuffer()),
     }),
   );
   let shown = -1;
@@ -33,5 +40,10 @@ self.onmessage = async ({ data: { files, year } }: MessageEvent<Job>) => {
     if (percent !== shown) tell({ state: "counting", done: percent });
     shown = percent;
   });
-  tell({ state: "counted", sessions: survey.finish(), phrase: survey.favoritePhrase() });
+  tell({
+    state: "counted",
+    sessions: survey.finish(),
+    phrase: survey.favoritePhrase(),
+    unread: survey.unread,
+  });
 };

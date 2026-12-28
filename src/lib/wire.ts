@@ -9,7 +9,7 @@ import { SWEARS, WORDS } from "./vocabulary.ts";
  * free text: a field that isn't here is rejected, not stored.
  */
 
-export const SOURCES = ["claude-code", "codex"] as const;
+export const SOURCES = ["claude-code", "codex", "opencode", "antigravity"] as const;
 export type Source = (typeof SOURCES)[number];
 
 const count = z.int().min(0).max(1e13);

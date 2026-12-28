@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: { default: "vibewrapped — Your year with agents", template: "%s · vibewrapped" },
   description:
-    "Turn your Claude Code, Claude Cowork and Codex sessions into a playable year in review. Find out how cooked you are.",
+    "Turn your Claude, Codex, OpenCode and Antigravity sessions into a playable year in review. Find out how cooked you are.",
 };
 export const viewport: Viewport = {
   themeColor: "#d2eec7",

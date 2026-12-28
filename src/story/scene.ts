@@ -1,4 +1,5 @@
 import { clockTime, type SceneId, type Story } from "../lib/story.ts";
+import type { Source } from "../lib/wire.ts";
 import { doneness } from "./palette.ts";
 import { n, wordsFor } from "./words.ts";
 
@@ -81,6 +82,12 @@ function advance(c: string) {
   if (c === "m" || c === "p") return 0.64;
   return 1.035;
 }
+const appMarks: Record<Source, string> = {
+  "claude-code": "claude",
+  codex: "codex",
+  opencode: "opencode",
+  antigravity: "antigravity",
+};
 const modelMarks = new Map([
   ["Claude", "claude"],
   ["GPT", "openai"],
@@ -301,7 +308,7 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
     );
   }
   // Fit the mark and title as a single centered line in both renderers.
-  function branded(value: string, file: string, at: number, max: number) {
+  function branded(value: string, file: string, at: number, max: number, room = span) {
     const ems = Array.from(value).reduce(
       (width, c) =>
         width +
@@ -316,7 +323,7 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
                 : 0.566),
       0,
     );
-    const size = Math.min(max, span / (ems + 1.37));
+    const size = Math.min(max, room / (ems + 1.37));
     const side = size * 1.07;
     const x = left - (size * (ems + 1.32)) / 2;
     mark = { file, x, y: at - side / 2, side };
@@ -378,7 +385,14 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
       const at = wide ? h * 0.34 : h * 0.22;
       const size = wide ? 30 : 18;
       say(setup, left, at - size * 1.19, span, Math.min(head, (span * 1.65) / setup.length), true);
-      branded(big, story.app?.[0]?.app === "codex" ? "codex" : "claude", at, size);
+      // The boombox starts where a long name would end.
+      branded(
+        big,
+        appMarks[story.app?.[0]?.app ?? "claude-code"],
+        at,
+        size,
+        wide ? w * 0.32 : span,
+      );
       say(unit, left, at + size * 1.15, span, mid, false, 1.03);
       note("", human, "cooked");
       break;

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isLog, nameOf } from "../../collector/read.ts";
+import { databaseOf, isLog, nameOf } from "../../collector/read.ts";
 import { uploadsOf } from "../../collector/receipt.ts";
 import type { SessionSample } from "../lib/wire.ts";
 import type { Job, Report } from "./count.worker.ts";
@@ -29,8 +29,8 @@ async function childrenOf(folder: FileSystemDirectoryEntry): Promise<FileSystemE
 
 async function walk(entry: FileSystemEntry): Promise<Found> {
   if (entry.isFile)
-    return isLog(entry.name)
-      ? [{ path: entry.fullPath, file: await fileOf(entry as FileSystemFileEntry) }]
+    return isLog(entry.fullPath)
+      ? [{ path: entry.fullPath.slice(1), file: await fileOf(entry as FileSystemFileEntry) }]
       : [];
   const found: Found = [];
   for (const child of await childrenOf(entry as FileSystemDirectoryEntry))
@@ -48,9 +48,13 @@ export function dropped(data: DataTransfer): Promise<Found> {
 
 /** Adds newly found logs, leaving out any already here from an overlapping folder. */
 export function added(before: Found, more: Found): Found {
+  // A database and its unmerged changes only make sense together, so a new pair replaces both.
+  const place = ({ path }: Found[number]) => databaseOf(path) ?? path;
+  const again = new Set(more.map(place));
+  const kept = before.filter((one) => !again.has(place(one)));
   const key = ({ path, file }: Found[number]) =>
     `${nameOf(path)} ${file.size} ${file.lastModified}`;
-  return [...new Map([...before, ...more].map((one) => [key(one), one])).values()];
+  return [...new Map([...kept, ...more].map((one) => [key(one), one])).values()];
 }
 
 export function countLogs(

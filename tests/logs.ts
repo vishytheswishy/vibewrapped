@@ -11,7 +11,13 @@ export async function logsIn(root: string): Promise<Log[]> {
     names.filter(isLog).map(async (name) => {
       const path = join(root, name);
       const { size, mtimeMs } = await stat(path);
-      return { path, size, modified: mtimeMs, chunks: () => createReadStream(path) };
+      return {
+        path,
+        size,
+        modified: mtimeMs,
+        chunks: () => createReadStream(path),
+        slice: (from, to) => Bun.file(path).slice(from, to).bytes(),
+      };
     }),
   );
 }

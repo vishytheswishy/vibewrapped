@@ -40,7 +40,12 @@ export const SCENE_NAMES: Record<SceneId, string> = {
   cooked: "How cooked",
 };
 
-export const APPS: Record<Source, string> = { "claude-code": "Claude", codex: "Codex" };
+export const APPS: Record<Source, string> = {
+  "claude-code": "Claude",
+  codex: "Codex",
+  opencode: "OpenCode",
+  antigravity: "Antigravity",
+};
 
 export interface Day {
   date: string;

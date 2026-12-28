@@ -1,7 +1,7 @@
 # vibewrapped
 
 Your year with coding agents, told as a series of stories, and how cooked you are at the end of it. Works with
-Codex, Claude Cowork and Claude Code.
+Codex, Claude Cowork, Claude Code, OpenCode and Antigravity.
 
 There's nothing to install. Sign in, pick the folder your app keeps its chats in, check the numbers, and press play.
 
@@ -70,10 +70,14 @@ Otherwise it compares lines a day by the rules above. It has no part in your per
 
 Claude Code and Cowork write the same kind of log, so they're counted as one app. Claude Code deletes old logs, so the story starts at the oldest session found and never claims a full year.
 
+OpenCode keeps chats in a database, which the page reads a piece at a time. Its reasoning counts as tokens written. Lines
+in a file it overwrote don't count, because nothing says what was there before. Antigravity doesn't record which model
+answered or how many tokens it used, so only its time, prompts, tools and lines count.
+
 ## Browsers
 
-Chrome and Edge read all three apps. Safari reads Codex and Claude Code, but skips the hidden folder Cowork uses, so the
-page sends Cowork users to Chrome. Phones can play and share a story but can't make one, because the chats are on your
+Chrome and Edge read every app. Safari skips the hidden folders that Cowork and Antigravity use, so the page sends those
+people to Chrome. Phones can play and share a story but can't make one, because the chats are on your
 computer.
 
 ## Run it

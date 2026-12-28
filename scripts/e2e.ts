@@ -2,6 +2,7 @@
  * Walks the whole product as people who never open a terminal: sign in, pick a folder, send, watch, share, delete.
  * Everything is local and invented. Run `bun run build` first, then `bun scripts/e2e.ts`.
  */
+import { Database } from "bun:sqlite";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -155,6 +156,54 @@ function inventCodex(folder: string): void {
   ]);
 }
 
+/** OpenCode's database as it looks while OpenCode is open: everything new is in the second file. */
+function inventOpenCode(folder: string) {
+  mkdirSync(folder, { recursive: true });
+  const db = new Database(join(folder, "opencode.db"));
+  db.run("pragma journal_mode = wal");
+  db.run("create table session (id text, parent_id text, directory text, time_created integer)");
+  db.run("create table message (id text, session_id text, data text)");
+  db.run("create table part (id text, message_id text, data text)");
+  let made = 0;
+  const ask = (text: string) => {
+    made += 1;
+    const began = Date.UTC(2026, 10, 3, 15, made);
+    const say = (id: string, data: unknown, part: unknown) => {
+      db.run("insert into message values (?, ?, ?)", [id, `s${made}`, JSON.stringify(data)]);
+      db.run("insert into part values (?, ?, ?)", [`p${id}`, id, JSON.stringify(part)]);
+    };
+    db.run("insert into session values (?, null, '/work/hush-hush', ?)", [`s${made}`, began]);
+    say(`q${made}`, { role: "user", time: { created: began } }, { type: "text", text });
+    say(
+      `a${made}`,
+      {
+        role: "assistant",
+        modelID: "kimi-k2.5",
+        time: { created: began + 1_000, completed: began + 50_000 },
+        tokens: { input: 9, output: 900, reasoning: 0, cache: { read: 0, write: 0 } },
+      },
+      { type: "text", text: "Done." },
+    );
+  };
+  ask("fix the hush-hush door");
+  return { ask, close: () => db.close() };
+}
+
+function inventAntigravity(folder: string): void {
+  const step = (minute: number, source: string, type: string, content: string) => ({
+    step_index: minute,
+    source,
+    type,
+    status: "DONE",
+    created_at: new Date(Date.UTC(2026, 10, 4, 15, minute)).toISOString(),
+    content,
+  });
+  write(join(folder, `antigravity/brain/${id(950)}/.system_generated/logs/transcript.jsonl`), [
+    step(0, "USER_EXPLICIT", "USER_INPUT", "<USER_REQUEST>hush-hush, please</USER_REQUEST>"),
+    step(1, "MODEL", "PLANNER_RESPONSE", "Done."),
+  ]);
+}
+
 /** Drops a real folder on the page, the way a file manager does. */
 async function dropFolder(page: Page, folder: string) {
   const box = await page.locator(".drop").boundingBox();
@@ -261,12 +310,32 @@ try {
   await ann.getByText("Counting on your computer").waitFor({ state: "detached" });
   await receipt.getByText("21 sessions").waitFor();
   check("the same folder twice counts once", true);
+  const opencode = join(home, ".local/share/opencode");
+  const open = inventOpenCode(opencode);
+  await pick(ann, opencode);
+  await receipt.getByText("22 sessions").waitFor();
+  open.ask("and again");
+  await pick(ann, opencode);
+  await receipt.getByText("23 sessions").waitFor();
+  open.close();
+  check("an OpenCode database counts, and choosing it again picks up what's new", true);
+  const gemini = join(home, ".gemini");
+  inventAntigravity(gemini);
+  await pick(ann, gemini);
+  // OpenCode closed since it was picked, so its file changed and the browser won't open it.
+  await receipt.getByText("One file changed after").waitFor();
+  await receipt.getByText("22 sessions").waitFor();
+  check("a file that changed is left out and named, and the rest still counts", true);
+  await pick(ann, opencode);
+  await receipt.getByText("24 sessions").waitFor();
+  check("choosing it again adds it back, beside Antigravity's hidden folders", true);
   check("nothing is sent before Send", sent.length === 0);
   await ann.screenshot({ path: join(shots, "receipt.png"), fullPage: true });
   await receipt.getByRole("button", { name: /send/i }).click();
-  await ann.getByRole("link", { name: /play it/i }).waitFor({ timeout: 15_000 });
-  check("the numbers land and the story is ready", sent.length === 1);
+  await ann.waitForURL(`${SITE}/me/story`, { timeout: 15_000 });
+  check("Send goes straight into the story", sent.length === 1);
   check("no prompt, path or project name was sent", !/hush|work|please build/i.test(sent.join()));
+  await ann.goto(`${SITE}/me`);
   await ann.screenshot({ path: join(shots, "me.png"), fullPage: true });
 
   const poster = await ann.request.get(`${SITE}/api/poster`);
@@ -328,7 +397,7 @@ try {
   await pick(bob, cowork);
   await bob.locator(".receipt").getByText("20 sessions").waitFor();
   await bob.getByRole("button", { name: /send/i }).click();
-  await bob.getByRole("link", { name: /play it/i }).waitFor({ timeout: 15_000 });
+  await bob.waitForURL(`${SITE}/me/story`, { timeout: 15_000 });
   await bob.goto(`${SITE}/me`);
   check(
     "someone who only uses Cowork gets a story with no engineers in it",

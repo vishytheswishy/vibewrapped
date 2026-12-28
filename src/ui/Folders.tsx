@@ -30,6 +30,11 @@ interface App {
 const ARCHIVED =
   "Archived some chats? They're next door, in a folder called archived_sessions. Add it too.";
 
+const STILL_OPEN = "Quit OpenCode first. Browsers refuse a file that changes while they read it.";
+
+const CHANGED =
+  "Your browser couldn't read those files. If the app is open, quit it, then choose the folder again.";
+
 const APPS: App[] = [
   {
     name: "Codex",
@@ -60,6 +65,20 @@ const APPS: App[] = [
       linux: "~/.claude/projects",
     },
   },
+  {
+    name: "OpenCode",
+    where: {
+      mac: "~/.local/share/opencode",
+      windows: "%USERPROFILE%\\.local\\share\\opencode",
+      linux: "~/.local/share/opencode",
+    },
+    note: { mac: STILL_OPEN, windows: STILL_OPEN, linux: STILL_OPEN },
+  },
+  {
+    name: "Antigravity",
+    where: { mac: "~/.gemini", windows: "%USERPROFILE%\\.gemini", linux: "~/.gemini" },
+    hidden: true,
+  },
 ];
 
 const STEPS: Record<Exclude<Computer, "phone">, string[]> = {
@@ -74,7 +93,7 @@ type State =
   | { at: "counting"; percent: number }
   | ({ at: "ready"; sending: boolean; problem?: string } & Pick<
       Extract<Report, { state: "counted" }>,
-      "sessions" | "phrase"
+      "sessions" | "phrase" | "unread"
     >)
   | { at: "sent" };
 
@@ -124,17 +143,21 @@ export function Folders({ year }: { year: number }) {
     );
     stop.current = job.stop;
     try {
-      const { sessions, phrase } = await job.done;
+      const { sessions, phrase, unread } = await job.done;
+      found.current = found.current.filter(({ path }) => !unread.includes(path));
       setState(
         sessions.length > 0
-          ? { at: "ready", sending: false, sessions, phrase }
-          : { at: "choosing", problem: `Those chats have nothing from ${year}.` },
+          ? { at: "ready", sending: false, sessions, phrase, unread }
+          : {
+              at: "choosing",
+              problem: unread.length > 0 ? CHANGED : `Those chats have nothing from ${year}.`,
+            },
       );
     } catch {
       found.current = [];
       setState({
         at: "choosing",
-        problem: "Your browser couldn't read those files. Choose the folder again.",
+        problem: CHANGED,
       });
     }
   }
@@ -196,6 +219,14 @@ export function Folders({ year }: { year: number }) {
             <p>
               Your go-to line was “{state.phrase.phrase}”, {state.phrase.times} times. That stays
               here. Only this page knows.
+            </p>
+          )}
+          {state.unread.length > 0 && (
+            <p role="status">
+              {state.unread.length === 1 ? "One file" : `${state.unread.length} files`} changed
+              after you chose the folder, so your browser wouldn't read{" "}
+              {state.unread.length === 1 ? "it" : "them"}. To add{" "}
+              {state.unread.length === 1 ? "it" : "them"}, quit the app and choose the folder again.
             </p>
           )}
           <details>

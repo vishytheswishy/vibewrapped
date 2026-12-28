@@ -69,6 +69,46 @@ const TOOL_BY_NAME: Record<string, Tool> = {
   view_image: "Images",
   ImageView: "Images",
   McpToolCall: "MCP",
+  // OpenCode
+  bash: "Shell",
+  read: "Read",
+  write: "Edit",
+  edit: "Edit",
+  patch: "Edit",
+  multiedit: "Edit",
+  glob: "Search",
+  grep: "Search",
+  list: "Search",
+  webfetch: "Web",
+  websearch: "Web",
+  task: "Subagents",
+  subagent: "Subagents",
+  todowrite: "Planning",
+  todoread: "Planning",
+  plan_exit: "Planning",
+  question: "Questions",
+  skill: "Skills",
+  generate_image: "Images",
+  // Antigravity
+  run_command: "Shell",
+  command_status: "Shell",
+  send_command_input: "Shell",
+  view_file: "Read",
+  view_file_outline: "Read",
+  view_code_item: "Read",
+  read_file: "Read",
+  write_to_file: "Edit",
+  write_file: "Edit",
+  edit_file: "Edit",
+  replace_file_content: "Edit",
+  multi_replace_file_content: "Edit",
+  list_dir: "Search",
+  grep_search: "Search",
+  codebase_search: "Search",
+  find_by_name: "Search",
+  search_web: "Web",
+  read_url_content: "Web",
+  browser_subagent: "Web",
 };
 
 export function toolFor(name: string): Tool {
@@ -77,7 +117,18 @@ export function toolFor(name: string): Tool {
 }
 
 const CLAUDE_TIERS = ["Opus", "Sonnet", "Haiku", "Fable"];
-const FAMILIES = ["GPT", "Gemini", "Grok", "Kimi", "GLM", "Qwen", "DeepSeek", "Mistral", "Inkling"];
+const FAMILIES = [
+  "GPT",
+  "Gemini",
+  "Grok",
+  "Kimi",
+  "GLM",
+  "Qwen",
+  "DeepSeek",
+  "MiniMax",
+  "Mistral",
+  "Inkling",
+];
 const VARIANTS = [
   "Astra",
   "Sol",
@@ -107,17 +158,19 @@ export function modelFor(raw: string): string {
     .replace(/^.*\//, "")
     .replace(/\[.*$/, "")
     .replace(/-20\d{6}.*$/, "")
-    .replace(/-20\d\d-\d\d-\d\d.*$/, "");
+    .replace(/-20\d\d-\d\d-\d\d.*$/, "")
+    // Where it runs and how hard it thinks don't make it another model.
+    .replace(/(?:[-:](?:free|preview|latest|thinking|minimal|low|medium|high|xhigh))+$/, "");
   const claude =
-    /^claude-(?<tier>[a-z]+)-(?<major>\d{1,2})(?:-(?<minor>\d{1,2}))?$/.exec(id) ??
-    /^claude-(?<major>\d)(?:-(?<minor>\d))?-(?<tier>[a-z]+)$/.exec(id);
+    /^claude-(?<tier>[a-z]+)-(?<major>\d{1,2})(?:[-.](?<minor>\d{1,2}))?$/.exec(id) ??
+    /^claude-(?<major>\d)(?:[-.](?<minor>\d))?-(?<tier>[a-z]+)$/.exec(id);
   if (claude?.groups) {
     const { tier = "", major, minor } = claude.groups;
     const known = pick(CLAUDE_TIERS, tier);
     return known ? `Claude ${known} ${major}${minor ? `.${minor}` : ""}` : "other";
   }
   const family =
-    /^(?<family>[a-z]+)-?v?(?<version>\d{1,2}(?:\.\d{1,2})?)(?:-(?<variant>[a-z]+))?$/.exec(id);
+    /^(?<family>[a-z]+)-?[kmv]?(?<version>\d{1,2}(?:\.\d{1,2})?)(?:-(?<variant>[a-z]+))?$/.exec(id);
   if (!family?.groups) return "other";
   const { family: name = "", version, variant } = family.groups;
   const known = pick(FAMILIES, name);
