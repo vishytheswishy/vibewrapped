@@ -44,7 +44,7 @@ export default function Home() {
         <div className="invitation">
           <h2>Your year with agents.</h2>
           <p>
-            Claude Code, Codex or Claude Cowork. Sign in, pick your folder and get your story.
+            Claude, Codex, OpenCode or Antigravity. Sign in, pick your folder and get your story.
             Nothing to install.
           </p>
           <div className="start">

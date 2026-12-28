@@ -366,6 +366,27 @@
   .kitchen .hud .share-trigger {
     padding: 0 6px;
   }
+  /* The label and the full link don't fit beside the wordmark, so the favicon stands for the link. */
+  .kitchen .hud:not(:has(.source, .share-trigger)) .byline:has(.tag:not(:empty)) {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+  }
+  .kitchen .hud:not(:has(.source, .share-trigger)) .tag:not(:empty) {
+    padding-inline: 3px;
+    font-size: 14px;
+    max-width: 40vw;
+  }
+  .kitchen .hud:not(:has(.source, .share-trigger)) .tag:not(:empty) + * {
+    padding-inline: 2px;
+  }
+  .kitchen .hud:not(:has(.source, .share-trigger)) .tag:not(:empty) + * span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    overflow: hidden;
+  }
 }
 @media (max-width: 395px) {
   .kitchen .hud:has(.source) .credit {
