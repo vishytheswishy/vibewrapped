@@ -2,18 +2,9 @@
 import { useRouter } from "next/navigation";
 import { type DragEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { receipt } from "../../collector/receipt.ts";
+import { type Computer, thisComputer } from "./computer.ts";
 import type { Report } from "./count.worker.ts";
 import { added, countLogs, dropped, type Found, picked, send } from "./folders.ts";
-
-type Computer = "mac" | "windows" | "linux" | "phone";
-
-function thisComputer(): Computer {
-  const agent = navigator.userAgent;
-  // An iPad says it's a Mac, but no Mac has a touch screen.
-  if (/iPhone|iPad|Android/i.test(agent) || (/Mac/.test(agent) && navigator.maxTouchPoints > 1))
-    return "phone";
-  return /Windows/.test(agent) ? "windows" : /Mac/.test(agent) ? "mac" : "linux";
-}
 
 // Every browser on a Mac says "Safari" except Firefox, but only Safari leaves out the rest.
 const isSafari = () =>

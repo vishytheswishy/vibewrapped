@@ -397,9 +397,19 @@ body:has(.home, .player) .site-header {
   font: 700 1.52em / 1 var(--title);
   letter-spacing: -0.02em;
 }
+.marks {
+  display: inline-flex;
+  gap: 0.22em;
+  vertical-align: -0.16em;
+}
+.marks img {
+  width: 0.95em;
+  height: 0.95em;
+}
 .invitation > p {
   line-height: 1.25;
-  margin: 0.55em 0 1em;
+  margin: 0.55em auto 1em;
+  max-width: 24em;
   text-wrap: balance;
 }
 .start,
@@ -648,6 +658,9 @@ body:has(.page)::before {
 .copy code {
   font-size: 0.94em;
   min-width: 0;
+}
+.launch .button {
+  gap: 10px;
 }
 .page .copy .button {
   margin: 0;

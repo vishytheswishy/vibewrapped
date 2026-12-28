@@ -27,7 +27,7 @@ function sample(from: string, minutes: number, extra: Partial<SessionSample> = {
     tools: {},
     spent: {},
     written: { lines: 0, languages: {} },
-    habits: { interruptions: 0, planned: 0 },
+    habits: { interruptions: 0, planned: 0, handsOff: 0 },
     spoken: { words: {}, swears: {} },
     ...extra,
   };
@@ -114,7 +114,7 @@ describe("you against the metas", () => {
     );
     const story = tell([sample("2026-03-02T10:00:00Z", 60)]);
     expect(wordsFor("today", { ...story, today: github }).human).toBe(
-      "More than Anthony Fu. Less than Steve Yegge.",
+      "Ahead of Anthony Fu. Mogged by Steve Yegge.",
     );
   });
   test("compares an average day of lines without it", () => {
@@ -130,7 +130,7 @@ describe("you against the metas", () => {
     expect(all?.beaten).toBe(TODAY.length);
     expect(all?.field[0]?.value).toBe((TODAY[0]?.lines ?? 0) / TODAY_DAYS);
     const story = tell([sample("2026-03-02T10:00:00Z", 60)]);
-    expect(wordsFor("today", { ...story, today: all }).human).toContain("More than all 14");
+    expect(wordsFor("today", { ...story, today: all }).human).toContain("mogged all 14");
   });
 });
 
@@ -160,6 +160,23 @@ describe("how cooked", () => {
       const { fine: _fine, ...card } = wordsFor(scene, story);
       expect(Object.values(card).join(" ")).not.toMatch(/engineer|code|debug|repo|commit/i);
     }
+  });
+});
+
+describe("types", () => {
+  const story = (handsOff: number, interruptions = 0) => {
+    const day = sample("2026-03-02T10:00:00Z", 60, {
+      prompts: Array.from({ length: 20 }, (_, i) => at("2026-03-02T10:00:00Z") + i),
+      habits: { interruptions, planned: 0, handsOff },
+      written: { lines: 50_000, languages: { Rust: 50_000 } },
+    });
+    return tell([day]).cooked?.kind;
+  };
+  test("a Slop Cannon ships a lot of code that nobody had to approve", () => {
+    expect(story(20)).toBe("Slop Cannon");
+    expect(story(0)).not.toBe("Slop Cannon");
+    // Someone who keeps stopping it is reading along.
+    expect(story(20, 10)).toBe("Claude Abooser");
   });
 });
 
@@ -208,7 +225,7 @@ describe("patch notes", () => {
     Array.from({ length: count }, () =>
       sample("2026-03-02T10:00:00Z", 50, {
         prompts: Array.from({ length: 10 }, (_, i) => at("2026-03-02T10:00:00Z") + i),
-        habits: { interruptions, planned },
+        habits: { interruptions, planned, handsOff: 0 },
       }),
     );
   test("says nothing from a handful of sessions", () => {
@@ -227,7 +244,7 @@ describe("patch notes", () => {
     if (first) first.habits = { ...first.habits, interruptions: 2 };
     const clock = { ...about, hourOf: (time: number) => new Date(time * 1000).getUTCHours() };
     const titles = patchNotes([...night, ...many(20, 0, 0)], clock).map((one) => one.title);
-    expect(titles).not.toContain("Goblin hours debuff");
+    expect(titles).not.toContain("Cortisol debuff");
   });
   test("doesn't when they don't", () => {
     const titles = patchNotes([...many(6, 1, 1), ...many(6, 0, 1)], about).map((one) => one.title);

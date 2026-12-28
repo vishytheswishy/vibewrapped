@@ -8,3 +8,4 @@ next-env.d.ts
 shots
 assets/fonts/*.ttf
 AGENTS.md
+public/count.js

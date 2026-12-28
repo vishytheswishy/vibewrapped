@@ -19,6 +19,7 @@ import {
 } from "../src/lib/store.ts";
 import { scenesIn } from "../src/lib/story.ts";
 import type { SessionSample, Upload } from "../src/lib/wire.ts";
+import { scrambled } from "./logs.ts";
 
 const client = new PGlite();
 const db = drizzle(client, { schema });
@@ -83,7 +84,7 @@ test("deleting an account deletes everything it owned", async () => {
   await openShare(db, "ann", 2026, ["time"]);
   await db
     .insert(schema.leader)
-    .values({ userId: "ann", year: 2026, percent: 1, kind: "Megacook", lines: 1 });
+    .values({ userId: "ann", year: 2026, percent: 1, kind: "Slop Cannon", lines: 1 });
   await db.delete(schema.user).where(eq(schema.user.id, "ann"));
   for (const table of [schema.sample, schema.survey, schema.share, schema.leader])
     expect(await db.$count(table)).toBe(0);
@@ -133,4 +134,23 @@ describe("the leaderboard", () => {
     await joinLeaders(db, "ann", 2026);
     expect(await leaders(db, 2026)).toEqual([]);
   });
+});
+
+test("the migration scrambles IDs the way the counter does, so an old chat isn't counted twice", async () => {
+  const raw = "0a1b2c3d-0000-4000-8000-000000000001";
+  const old = { ...first, id: raw, habits: { interruptions: 1, planned: 0 } };
+  await db.insert(schema.sample).values({
+    userId: "ann",
+    year: 2026,
+    source: old.source,
+    sessionId: raw,
+    endedAt: old.end,
+    data: old as SessionSample,
+  });
+  const statements = await Bun.file("drizzle/0003_hands_off.sql").text();
+  for (const statement of statements.split("--> statement-breakpoint")) await db.execute(statement);
+  const [row] = await db.select().from(schema.sample);
+  const id = scrambled(raw);
+  expect(row?.sessionId).toBe(id);
+  expect(row?.data).toEqual({ ...first, id, habits: { ...old.habits, handsOff: 0 } });
 });

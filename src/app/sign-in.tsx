@@ -7,7 +7,7 @@ export async function SignIn({ next = "/me" }: { next?: string }) {
   if (await viewer())
     return (
       <Link className="button" href={next}>
-        Open yours
+        See how you fared
       </Link>
     );
   if (providers.length === 0) return <p>Sign-in isn't set up on this copy yet.</p>;

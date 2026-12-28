@@ -15,6 +15,20 @@
       "when": 1798489446541,
       "tag": "0001_github_and_leaderboard",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798498201026,
+      "tag": "0002_nostalgic_magus",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798498723001,
+      "tag": "0003_hands_off",
+      "breakpoints": true
     }
   ]
 }

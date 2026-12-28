@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { db } from "../../db/index.ts";
+import { LINUS } from "../../lib/legends.ts";
 import { YEAR } from "../../lib/site.ts";
 import { leaders } from "../../lib/store.ts";
 import { n } from "../../story/words.ts";
@@ -17,7 +18,9 @@ export default async function LeaderboardPage() {
   return (
     <main className="page board">
       <h1>Most cooked of {YEAR}</h1>
-      <p>Ranked by code. A famous engineer in the year before Opus 4.5 is 100%.</p>
+      <p>
+        Ranked by code. For scale, Linus Torvalds was {LINUS}% cooked in the year before Opus 4.5.
+      </p>
       <p>
         <Link className="button" href="/me">
           Get on the board

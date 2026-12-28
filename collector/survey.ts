@@ -32,7 +32,7 @@ export function localDay(ms: number): string {
 
 const hashes = new Map<string, string>();
 /** Browsers only hash asynchronously, so this uses a library and remembers each answer. */
-export function hashId(text: string): string {
+function hashId(text: string): string {
   const known = hashes.get(text);
   if (known) return known;
   const made = bytesToHex(sha256(utf8ToBytes(text))).slice(0, 32);
@@ -123,6 +123,13 @@ function secondsByActivity(moments: Moment[]): Partial<Record<Activity, number>>
   );
 }
 
+/** How the agent was set up when a prompt was sent. */
+export interface Mode {
+  planned?: boolean;
+  /** It could change things without asking a person first. */
+  handsOff?: boolean;
+}
+
 /** What one session adds up to. Text goes in; only counts come out. */
 export class Session {
   readonly #moments: Moment[] = [];
@@ -133,7 +140,7 @@ export class Session {
   readonly #languages = new Map<Language, number>();
   readonly #spoken: Spoken = { words: {}, swears: {} };
   #orders = 0;
-  readonly #habits = { interruptions: 0, planned: 0 };
+  readonly #habits = { interruptions: 0, planned: 0, handsOff: 0 };
 
   constructor(
     readonly source: Source,
@@ -156,7 +163,7 @@ export class Session {
     this.#moments.push({ ms, ends: activity });
   }
 
-  prompt(ms: number, text: string, planned: boolean): void {
+  prompt(ms: number, text: string, { planned, handsOff }: Mode = {}): void {
     this.touch(ms);
     if (PASSED_ON.test(text)) {
       this.#orders += 1;
@@ -166,6 +173,7 @@ export class Session {
     this.#moments.push({ ms, asks: true });
     const said = spoken(text);
     if (planned) this.#habits.planned += 1;
+    if (handsOff) this.#habits.handsOff += 1;
     this.survey.hear(said);
     const { words, swears } = vocabulary(said);
     for (const [word, times] of Object.entries(words))
@@ -260,7 +268,8 @@ export class Survey {
     const key = `${source} ${id}`;
     const found = this.#sessions.get(key);
     if (found) return found;
-    const made = new Session(source, id, kind, this);
+    // The one way in, so no app's own ID can leave the computer.
+    const made = new Session(source, hashId(id), kind, this);
     this.#sessions.set(key, made);
     return made;
   }

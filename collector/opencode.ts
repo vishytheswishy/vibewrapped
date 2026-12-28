@@ -3,7 +3,7 @@ import { activityFor } from "../src/lib/activities.ts";
 import { toolFor } from "../src/lib/names.ts";
 import type { SessionSample } from "../src/lib/wire.ts";
 import { Database, type Pieces } from "./sqlite.ts";
-import { hashId, isExcluded, linesAdded, plusLines, type Session, type Survey } from "./survey.ts";
+import { isExcluded, linesAdded, plusLines, type Session, type Survey } from "./survey.ts";
 
 const json = z.string().transform((text, context): unknown => {
   try {
@@ -170,7 +170,7 @@ export class OpenCodeReader {
       this.#seen.add(data.id);
       if (isExcluded(data.directory ?? undefined, this.survey.options.exclude)) continue;
       chats.set(data.id, {
-        id: hashId(data.id),
+        id: data.id,
         kind: data.parent_id ? "subagent" : "session",
         began: data.time_created,
       });
@@ -270,7 +270,7 @@ export class OpenCodeReader {
 
   /** A subagent's questions come from another agent, and some of a person's hold no words. */
   #prompt(session: Session, ms: number, said: string, planned: boolean): void {
-    if (session.kind === "session" && said.trim()) session.prompt(ms, said, planned);
+    if (session.kind === "session" && said.trim()) session.prompt(ms, said, { planned });
   }
 
   async #new(database: Database, chats: Map<string, Chat>): Promise<void> {

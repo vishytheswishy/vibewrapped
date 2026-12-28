@@ -27,8 +27,8 @@ function isTimeZone(zone: string): boolean {
 
 export const sessionSample = z.strictObject({
   source: z.enum(SOURCES),
-  /** The agent's own random session ID, or a hash for a subagent. */
-  id: z.string().regex(/^(?:[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/),
+  /** A hash of the app's own ID, so the same chat never counts twice. */
+  id: z.string().regex(/^[0-9a-f]{32}$/),
   /** "background" is the agent's own housekeeping: its tokens count and nothing else does. */
   kind: z.enum(["session", "subagent", "background"]),
   start: second,
@@ -60,6 +60,8 @@ export const sessionSample = z.strictObject({
   habits: z.strictObject({
     interruptions: count,
     planned: count,
+    /** Prompts sent with approvals off, so the agent never had to ask a person. */
+    handsOff: count,
   }),
   /** How often the person used each word on a fixed public list. No other word is sent. */
   spoken: z.strictObject({
@@ -76,3 +78,22 @@ export const upload = z.strictObject({
   sessions: z.array(sessionSample).max(500),
 });
 export type Upload = z.infer<typeof upload>;
+
+/** What the counter tells the page that's waiting for it. */
+export const step = z.discriminatedUnion("state", [
+  z.strictObject({ state: z.literal("started") }),
+  z.strictObject({ state: z.literal("done"), found: z.int().min(0).max(1e6) }),
+]);
+export type Step = z.infer<typeof step>;
+
+/** What the site answers: whose page the numbers go to, and which year to count. */
+export const opened = z.object({ name: z.string(), year: z.int() });
+export type Opened = z.infer<typeof opened>;
+
+export const progress = z.discriminatedUnion("state", [
+  z.object({ state: z.enum(["waiting", "counting"]) }),
+  z.object({ state: z.literal("done"), found: z.int() }),
+]);
+export type Progress = z.infer<typeof progress>;
+
+export const refusal = z.object({ message: z.string() });

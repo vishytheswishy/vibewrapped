@@ -77,7 +77,7 @@ export class AntigravityReader {
       const calls = one.tool_calls ?? [];
       if (one.source === "USER_EXPLICIT") {
         const said = typed(one.content ?? "");
-        if (said.trim()) session.prompt(ms, said, false);
+        if (said.trim()) session.prompt(ms, said);
       } else if (one.source === "MODEL" && one.type !== "PLANNER_RESPONSE" && calls.length === 0)
         session.ends(ms);
       for (const call of calls) {

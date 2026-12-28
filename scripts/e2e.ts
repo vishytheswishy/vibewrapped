@@ -227,6 +227,12 @@ const signIn = async (page: Page) => {
   await page.waitForURL("**/me");
 };
 
+/** The folder picker is tucked away wherever the one-press way works. */
+const byHand = async (page: Page) => {
+  await page.getByText("Pick a folder instead").click();
+  await page.locator(".drop").waitFor();
+};
+
 try {
   const data = join(root, "pg");
   run("initdb", ["-D", data, "-U", "postgres", "--auth=trust"]);
@@ -298,6 +304,7 @@ try {
   const pick = (page: Page, folder: string) =>
     page.locator('input[type="file"]').setInputFiles(folder);
 
+  await byHand(ann);
   await pick(ann, shots);
   await ann.getByText("There are no chats in that folder").waitFor();
   check("the wrong folder says so", sent.length === 0);
@@ -394,6 +401,7 @@ try {
     "someone else sees none of it",
     (await bob.getByRole("link", { name: /play it/i }).count()) === 0,
   );
+  await byHand(bob);
   await pick(bob, cowork);
   await bob.locator(".receipt").getByText("20 sessions").waitFor();
   await bob.getByRole("button", { name: /send/i }).click();
@@ -404,6 +412,51 @@ try {
     (await bob.locator('input[value="cooked"]').count()) === 1 &&
       (await bob.locator('input[value="today"]').count()) === 0 &&
       (await bob.getByRole("button", { name: /leaderboard/i }).count()) === 0,
+  );
+
+  // Cat opens an agent instead. The agent runs the line it was handed, on a computer with every app.
+  person = { sub: "cat", name: "Cat Example" };
+  const cat = await (
+    await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.8" } })
+  ).newPage();
+  await signIn(cat);
+  const claude = new URL(
+    (await cat
+      .getByRole("link", { name: "Open Claude" })
+      .and(cat.locator("[href]"))
+      .getAttribute("href")) ?? "",
+  );
+  const line = /curl .+/.exec(claude.searchParams.get("q") ?? "")?.[0] ?? "";
+  const asked = await cat.getByRole("link", { name: "Open Codex" }).getAttribute("href");
+  check(
+    "both apps open with the same command typed",
+    claude.href.startsWith("claude://code/new?q=") &&
+      asked?.startsWith("codex://new?prompt=") &&
+      line.startsWith(`curl -fsSL ${SITE}/count | sh -s `) &&
+      new URL(asked).searchParams.get("prompt")?.includes(line),
+  );
+  await cat.screenshot({ path: join(shots, "launch.png"), fullPage: true });
+  // Not `run`, which would hold up the sign-in provider this process is standing in for.
+  const counting = Bun.spawn(["sh", "-c", `${line} 2>&1`], {
+    env: { PATH: process.env.PATH, HOME: home, TZ: "UTC" },
+  });
+  const counter = await new Response(counting.stdout).text();
+  await cat.waitForURL(`${SITE}/me/story`, { timeout: 15_000 });
+  check("one command counts every app, and the page starts the story itself", true);
+  check(
+    "the counter says whose page it is and what it sent",
+    /Cat Example's page/.test(counter) && /44 sessions/.test(counter),
+  );
+  check("the counter prints nothing out of a chat", !/hush|please build/i.test(counter));
+  check(
+    "a made-up code is refused",
+    (
+      await fetch(`${SITE}/api/upload`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${"0".repeat(32)}`, "content-type": "application/json" },
+        body: sent[0],
+      })
+    ).status === 401,
   );
 
   // Four sign-ins this quickly from one address would be refused, so the phone gets its own.
@@ -424,6 +477,7 @@ try {
     await mac.newContext({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.10" } })
   ).newPage();
   await signIn(safari);
+  await byHand(safari);
   await safari.getByRole("button", { name: "Claude Cowork" }).click();
   check(
     "Safari sends Cowork people to Chrome",

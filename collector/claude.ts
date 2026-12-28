@@ -3,7 +3,6 @@ import { activityFor } from "../src/lib/activities.ts";
 import { toolFor } from "../src/lib/names.ts";
 import { linesWith } from "./lines.ts";
 import {
-  hashId,
   isExcluded,
   linesAdded,
   plusLines,
@@ -95,6 +94,8 @@ const queued = row
 
 const MARKERS = ['"type":"user"', '"type":"assistant"', '"type":"queued_command"'];
 const INTERRUPTED = "[Request interrupted by user";
+/** Modes where edits land without a person saying yes to each one. */
+const HANDS_OFF = new Set(["bypassPermissions", "dontAsk", "auto", "acceptEdits"]);
 /** Slash-command echoes and notices Claude Code writes as if the person had sent them. */
 const NOT_TYPED =
   /^\s*(?:<(?:command-|local-command|task-notification|scheduled-task|bash-)|Caveat: The messages below|This session is being continued)/;
@@ -136,6 +137,8 @@ export class ClaudeReader {
   readonly #pending = new Map<string, Plan>();
   readonly #copies = new Set<string>();
   readonly #queued = new Set<string>();
+  /** Each session's latest mode, since a queued prompt doesn't say. */
+  readonly #modes = new Map<string, string>();
   readonly #sessionIds: Set<string>;
 
   constructor(
@@ -173,7 +176,9 @@ export class ClaudeReader {
     if (!NOT_TYPED.test(text))
       this.survey
         .session("claude-code", entry.sessionId.toLowerCase(), "session")
-        .prompt(ms, text, false);
+        .prompt(ms, text, {
+          handsOff: HANDS_OFF.has(this.#modes.get(entry.sessionId) ?? ""),
+        });
     return true;
   }
 
@@ -191,11 +196,7 @@ export class ClaudeReader {
     const ms = Date.parse(entry.timestamp);
     if (!this.#counts(ms, entry)) return;
     const session = entry.agentId
-      ? this.survey.session(
-          "claude-code",
-          hashId(`${entry.sessionId}/${entry.agentId}`),
-          "subagent",
-        )
+      ? this.survey.session("claude-code", `${entry.sessionId}/${entry.agentId}`, "subagent")
       : this.survey.session("claude-code", entry.sessionId.toLowerCase(), "session");
     session.touch(ms);
     if (entry.type === "assistant") this.#answer(session, ms, entry);
@@ -261,10 +262,15 @@ export class ClaudeReader {
     this.#settle(session, ms, entry);
     if (entry.isSidechain || entry.isMeta || entry.isCompactSummary) return;
     if (entry.promptSource === "system") return;
+    if (entry.permissionMode) this.#modes.set(entry.sessionId, entry.permissionMode);
     const text = promptText(entry);
     if (text === undefined || NOT_TYPED.test(text)) return;
     if (text.startsWith(INTERRUPTED)) session.interrupt();
-    else session.prompt(ms, text, entry.permissionMode === "plan");
+    else
+      session.prompt(ms, text, {
+        planned: entry.permissionMode === "plan",
+        handsOff: HANDS_OFF.has(entry.permissionMode ?? ""),
+      });
   }
 }
 

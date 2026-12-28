@@ -50,6 +50,9 @@ export const LEGEND_YEAR = LEGENDS.map(({ lines }) => lines).toSorted((a, b) => 
   middle
 ] as number;
 
+/** Someone everyone's heard of, so the percentage has something to stand next to. */
+export const LINUS = Math.round((LEGENDS[0].lines / LEGEND_YEAR) * 100);
+
 /** How many median legends it takes to write this many lines in this many days. */
 export function race(lines: number, span: number): number | null {
   return lines > 0 ? lines / ((LEGEND_YEAR * Math.max(FEWEST_DAYS, span)) / 365) : null;

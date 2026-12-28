@@ -1,6 +1,5 @@
-import { z } from "zod";
 import { databaseOf, isLog, nameOf } from "../../collector/read.ts";
-import { uploadsOf } from "../../collector/receipt.ts";
+import { send as sendTo } from "../../collector/send.ts";
 import type { SessionSample } from "../lib/wire.ts";
 import type { Job, Report } from "./count.worker.ts";
 
@@ -77,19 +76,6 @@ export function countLogs(
   return { done, stop: () => worker.terminate() };
 }
 
-const refusal = z.object({ message: z.string() });
-
-/** Sends the numbers. Throws with a sentence fit to show if the site refuses. */
-export async function send(sessions: SessionSample[], year: number): Promise<void> {
-  for (const body of uploadsOf(sessions, year)) {
-    const response = await fetch("/api/upload", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    }).catch(() => null);
-    if (!response) throw new Error("Couldn't reach the site. Check your connection and try again.");
-    if (response.ok) continue;
-    const { data } = refusal.safeParse(await response.json().catch(() => null));
-    throw new Error(data?.message ?? "The site refused the numbers. Try again in a minute.");
-  }
-}
+/** Sends the numbers from the page they belong to. */
+export const send = (sessions: SessionSample[], year: number) =>
+  sendTo("/api/upload", sessions, year);

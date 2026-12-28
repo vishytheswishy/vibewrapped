@@ -134,3 +134,18 @@ export const leader = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.year] }), index().on(t.year, t.percent)],
 );
+
+/** Lets the counter on someone's computer add numbers to their page for an hour, and nothing else. */
+export const ticket = pgTable(
+  "ticket",
+  {
+    /** Only a hash, so reading this table doesn't let anyone use one. */
+    hash: text().primaryKey(),
+    userId: owner(),
+    expiresAt: at("expires_at").notNull(),
+    startedAt: at("started_at"),
+    /** How many chats the counter sent. Empty until it's finished. */
+    found: integer(),
+  },
+  (t) => [index().on(t.userId)],
+);

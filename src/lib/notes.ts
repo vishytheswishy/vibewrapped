@@ -119,7 +119,7 @@ export function patchNotes(
     found.push({
       kind: "nerf",
       weight: night.cuts / Math.max(day.cuts, 0.01),
-      title: "Goblin hours debuff",
+      title: "Cortisol debuff",
       evidence: byNight,
       advice: "At 10 pm, ask for a handover note and go to bed. Morning you types better prompts.",
     });

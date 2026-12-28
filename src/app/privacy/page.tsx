@@ -16,8 +16,10 @@ export default function Privacy() {
 
       <h2>What we never get</h2>
       <p>
-        Prompts, replies, code, commands, file names, and branch and project names. Your browser
-        counts them on your computer, and only the counts are sent, after you press Send.
+        Prompts, replies, code, commands, file names, and branch and project names. When you press
+        Open Claude or Open Codex, your agent runs our small counter on your computer. It reads the
+        chats your apps saved, and sends only the counts. If you pick a folder instead, your browser
+        does the counting and sends nothing until you press Send.
       </p>
 
       <h2>What we keep</h2>
@@ -29,7 +31,8 @@ export default function Privacy() {
         <li>Your IP address and browser name while you're signed in, to keep the account safe.</li>
         <li>
           Session times, counts of tokens, tools, lines and prompts, how long went to each kind of
-          work, the AI models and programming languages you used, and your time zone.
+          work, the AI models and programming languages you used, how often you cut in or had
+          approvals off, and your time zone.
         </li>
         <li>
           If you sign in with GitHub, your username and your contribution total for the year. We

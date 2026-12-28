@@ -8,6 +8,7 @@ import { SITE_URL, YEAR } from "../../lib/site.ts";
 import { isLeader, shareOf, storyOf } from "../../lib/store.ts";
 import { SCENE_NAMES, type SceneId, scenesIn } from "../../lib/story.ts";
 import { Folders } from "../../ui/Folders.tsx";
+import { Launch } from "../../ui/Launch.tsx";
 import { ShareRow } from "../../ui/Share.tsx";
 import { postText } from "../../ui/share.ts";
 import { joinBoard, leaveBoard, removeNumbers, share, unshare } from "./actions.ts";
@@ -109,20 +110,20 @@ export default async function MePage() {
           <section>
             <h2>Add more</h2>
             <p>
-              Use another app, or another computer? Add its folder too. The same chat never counts
+              New chats since, or another computer? Run it again there. The same chat never counts
               twice.
             </p>
-            <Folders year={YEAR} />
+            <Launch site={SITE_URL}>
+              <Folders year={YEAR} />
+            </Launch>
           </section>
         </>
       ) : (
         <>
-          <h1>Pick your folder</h1>
-          <p>
-            Your chats are saved in a folder on this computer. Show us where, and we'll count them.
-            Nothing to install.
-          </p>
-          <Folders year={YEAR} />
+          <h1>Get your {YEAR}</h1>
+          <Launch site={SITE_URL}>
+            <Folders year={YEAR} />
+          </Launch>
         </>
       )}
       <section>

@@ -8,6 +8,7 @@ import {
   warAndPeaces,
   workWeeks,
 } from "../lib/human.ts";
+import { LINUS } from "../lib/legends.ts";
 import { clockTime, type SceneId, type Story } from "../lib/story.ts";
 import { SWEARS, WORDS } from "../lib/vocabulary.ts";
 
@@ -48,14 +49,14 @@ const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => C
     setup: `Your ${year} with AI`,
     big: date(first),
     unit: `${year}`,
-    human: "The first chat we found. It got worse from here.",
+    human: "The first chat we found. You still had hobbies.",
     fine: "Apps delete old logs, so you may have started even earlier.",
   }),
   time: ({ minutes, agentHours, sessions, prompts }) => ({
     setup: "You spent",
     big: n(minutes),
     unit: `${minutes === 1 ? "minute" : "minutes"} with AI`,
-    human: `That's ${workWeeks(minutes / 60)}.`,
+    human: `That's ${workWeeks(minutes / 60)} of dodging the permanent underclass.`,
     fine: `${count(sessions, "session")}, ${count(prompts, "prompt")}. Chats running side by side count once here. Add them all up and it's ${n(agentHours)} hours, or ${times(engineerYears(agentHours))} years of a full-time job.`,
   }),
   app: ([top, second]) => ({
@@ -63,7 +64,7 @@ const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => C
     big: top?.name ?? "Nobody",
     unit: `${n(top?.minutes ?? 0)} minutes together`,
     human: second
-      ? `${second.name} got ${n(second.minutes)}. It noticed.`
+      ? `${second.name} got ${n(second.minutes)}. Mogged.`
       : "Just the two of you. Exclusive.",
     fine: "Claude is Claude Code and Claude Cowork together. When two chats ran at once, each got half of the minutes.",
   }),
@@ -78,14 +79,14 @@ const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => C
     setup: "Most of it went on",
     big: top?.activity ?? "Vibes",
     unit: `${n(top?.minutes ?? 0)} minutes`,
-    human: `${percent(top?.share ?? 0)} of your time with AI.`,
+    human: `${percent(top?.share ?? 0)} of your time. The rest is lore.`,
     fine: "Worked out from what your agent was doing. Chatting is when it used no tools: it was writing back, or you were typing. Productivity is your connected apps and skills.",
   }),
   books: ({ output, fresh, cached }) => ({
     setup: "Slop produced",
     big: novels(output),
     unit: `${short(output)} tokens of output`,
-    human: `By hand? ${typing(output)} of full-time typing.`,
+    human: `By hand? ${typing(output)} of full-time typing. Read by nobody.`,
     fine: `One book is 90,000 words. To write it all, your agents read ${short(fresh + cached)} tokens. That's War and Peace ${warAndPeaces(fresh + cached)}.`,
   }),
   marathon: ({ active, prompts, output, date: day }) => ({
@@ -102,7 +103,7 @@ const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => C
     big: clockTime(latest.minute),
     unit: `on ${date(latest.date)}`,
     human: isLate(latest.minute)
-      ? "Bakers were up. You were still prompting."
+      ? "Cortisol: maxxed. Skincare: ruined."
       : "In bed at a normal hour. Suspicious.",
     fine: `Your busiest hour starts at ${clockTime(peakHour * 60)}.`,
   }),
@@ -129,7 +130,7 @@ const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => C
     human:
       swears === 0
         ? "Not one swear. HR sent a fruit basket."
-        : `${top[0] ? `Plus ${n(swears)} ${swears === 1 ? "swear" : "swears"}, m` : "M"}ostly “${favorite}”.`,
+        : `${top[0] ? `Plus ${n(swears)} ${swears === 1 ? "swear" : "swears"}, m` : "M"}ostly “${favorite}”. It remembers.`,
     fine: `Counted on your computer across ${n(prompts)} prompts, from a fixed list of ${WORDS.length} everyday words and ${SWEARS.length} swears. No other word was sent. Prompts over 1,000 characters are left out, because those are mostly pasted.`,
   }),
   today: ({ measure, you, days, field, beaten }) => {
@@ -142,10 +143,10 @@ const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => C
       unit: github ? "contributions" : "lines of code a day",
       human:
         ahead && behind
-          ? `More than ${behind.name}. Less than ${ahead.name}.`
+          ? `Ahead of ${behind.name}. Mogged by ${ahead.name}.`
           : behind
-            ? `More than all ${field.length} of them. Go outside.`
-            : `All ${field.length} of them are ahead. Good. Rest.`,
+            ? `You mogged all ${field.length}. Now go outside.`
+            : `Mogged by all ${field.length}. Healthy, honestly.`,
       fine: github
         ? "Everyone’s number is the contribution total on their GitHub profile for 2026: theirs up to December 27, yours when you last signed in. Private work counts for people who show it. More isn’t better."
         : `Yours is every line your agents wrote with their edit tools over ${n(days)} days. Theirs is public GitHub commits from January 1 to December 27, 2026. We leave out merges and changes over 2,000 lines. More isn’t better.`,
@@ -158,13 +159,16 @@ const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => C
     human: "Based on your sessions. Patterns, not proof.",
   }),
   cooked: ({ percent: cooked, basis, kind, line }) => ({
-    setup: `${basis === "lines" ? "A famous engineer" : "A full-time job"} is 100%. You are`,
+    setup:
+      basis === "lines"
+        ? `Linus Torvalds: ${LINUS}% cooked. You:`
+        : "A full-time job: 100% cooked. You:",
     big: `${n(cooked)}%`,
     unit: "cooked",
     human: `${kind}. ${line}`,
     fine:
       basis === "lines"
-        ? "100% matches the median public GitHub additions of our engineer panel, scaled to your time on record (at least 30 days). The baseline is the year before Opus 4.5. We exclude merges and changes over 2,000 lines. This measures volume, not quality."
+        ? "100% is the middle of 17 known engineers, from Linus Torvalds to Mitchell Hashimoto, by lines they added on public GitHub in the year before Opus 4.5. It’s scaled to your time on record (at least 30 days). We leave out merges and changes over 2,000 lines. More lines isn’t better."
         : "100% is a full-time job: 40 hours a week over your time on record (at least 30 days). Every agent’s hours count, so running several at once adds up. This measures time, not quality.",
   }),
 };

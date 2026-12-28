@@ -13,6 +13,7 @@ import {
   removeUploads,
 } from "../../lib/store.ts";
 import { SCENES } from "../../lib/story.ts";
+import { openTicket } from "../../lib/tickets.ts";
 
 async function owner(): Promise<string> {
   const person = await viewer();
@@ -46,4 +47,9 @@ export async function leaveBoard(): Promise<void> {
 export async function removeNumbers(): Promise<void> {
   await removeUploads(db, await owner());
   revalidatePath("/me");
+}
+
+/** A code that lets the counter on this person's computer add to their page. */
+export async function newTicket(): Promise<string> {
+  return openTicket(db, await owner());
 }

@@ -34,6 +34,9 @@ export async function logs(files: Record<string, unknown[]>): Promise<Log[]> {
 }
 
 export const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+/** What a session ID looks like once it leaves the computer. */
+export const scrambled = (id: string) =>
+  new Bun.CryptoHasher("sha256").update(id).digest("hex").slice(0, 32);
 
 type Extra = Record<string, unknown>;
 

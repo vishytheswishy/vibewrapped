@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { demoStory } from "../lib/demo.ts";
@@ -8,6 +9,13 @@ import { SignIn } from "./sign-in.tsx";
 import { Toaster } from "./toaster.tsx";
 
 const sample = onlyScenes(demoStory(), ["time", "app", "books", "swarm", "cooked"]);
+
+const APPS = [
+  ["Claude", "claude"],
+  ["Codex", "codex"],
+  ["OpenCode", "opencode"],
+  ["Antigravity", "antigravity"],
+] as const;
 
 export default function Home() {
   return (
@@ -42,11 +50,15 @@ export default function Home() {
         </h1>
         <Toaster story={{ ...sample, days: [] }} />
         <div className="invitation">
-          <h2>Your year with agents.</h2>
-          <p>
-            Claude, Codex, OpenCode or Antigravity. Sign in, pick your folder and get your story.
-            Nothing to install.
-          </p>
+          <h2>
+            Your year with{" "}
+            <span className="marks">
+              {APPS.map(([name, file]) => (
+                <Image key={name} src={`/art/${file}.png`} width={56} height={56} alt={name} />
+              ))}
+            </span>
+          </h2>
+          <p>Sign in, press one button and see how you fared. Nothing to install.</p>
           <div className="start">
             <SignIn />
           </div>

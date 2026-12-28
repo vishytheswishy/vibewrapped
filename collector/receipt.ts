@@ -24,7 +24,7 @@ export function receipt(sessions: SessionSample[]): string[] {
       "line",
     )} written: how many, never which`,
     "How many of those lines were in each public programming language",
-    "How many times you cut in or used plan mode",
+    "How many times you cut in, used plan mode or had approvals off",
     `How often you used each of ${WORDS.length} everyday words and ${SWEARS.length} swears. No other word is sent`,
     `Your time zone, ${zone()}`,
   ];

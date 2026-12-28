@@ -62,13 +62,31 @@ const payload = z.union([
   z.object({ type: z.enum(["turn_aborted", "task_started", "task_complete", "agent_message"]) }),
 ]);
 
+/** Whether a person has to say yes before Codex steps outside its sandbox. */
+const approvals = z
+  .object({
+    approval_policy: z.union([
+      z.string(),
+      z.object({ granular: z.object({ sandbox_approval: z.boolean() }) }),
+    ]),
+    approvals_reviewer: z.string(),
+  })
+  .partial()
+  .catch({})
+  .transform(
+    ({ approval_policy: policy, approvals_reviewer: reviewer }) =>
+      policy === "never" ||
+      (typeof policy === "object" && !policy.granular.sandbox_approval) ||
+      reviewer === "auto_review",
+  );
+
 const row = z.union([
   z.object({ type: z.literal("session_meta"), timestamp: z.iso.datetime(), payload: meta }),
   z.object({
     type: z.literal("turn_context"),
     timestamp: z.iso.datetime(),
     ordinal: z.number().optional(),
-    payload: z.object({ model: z.string().optional(), cwd: z.string().optional() }),
+    payload: z.looseObject({ model: z.string().optional(), cwd: z.string().optional() }),
   }),
   z.object({
     type: z.literal("token_usage_record"),
@@ -146,6 +164,7 @@ export class CodexReader {
     let head: z.infer<typeof meta> | undefined;
     let excluded = false;
     let model = "unknown";
+    let handsOff = false;
     let runningTotal = -1;
     let sawRecord = false;
     let sawItem = false;
@@ -154,7 +173,7 @@ export class CodexReader {
     const olderUsage: [number, string, Tokens][] = [];
     const olderTools: [number, string][] = [];
     const olderPatches: string[] = [];
-    const olderPrompts: [number, string][] = [];
+    const olderPrompts: [number, string, boolean][] = [];
 
     for await (const line of linesWith(chunks, MARKERS)) {
       let json: unknown;
@@ -188,6 +207,7 @@ export class CodexReader {
       if ((entry.ordinal ?? Infinity) < (head.subagent_history_start_ordinal ?? 0)) continue;
       if (entry.type === "turn_context") {
         model = entry.payload.model ?? model;
+        handsOff = approvals.parse(entry.payload);
         excluded = isExcluded(entry.payload.cwd ?? head.cwd, this.survey.options.exclude);
         continue;
       }
@@ -210,7 +230,7 @@ export class CodexReader {
             const said = text.safeParse(event.item.content);
             if (session.kind === "session") {
               const words = said.success ? said.data.map((part) => part.text ?? "").join("\n") : "";
-              session.prompt(ms, words, false);
+              session.prompt(ms, words, { handsOff });
             }
           } else if (!NOT_TOOLS.has(event.item.type)) {
             session.tool(event.item.type);
@@ -233,7 +253,7 @@ export class CodexReader {
           break;
         }
         case "user_message":
-          olderPrompts.push([ms, event.message]);
+          olderPrompts.push([ms, event.message, handsOff]);
           break;
         case "function_call":
         case "custom_tool_call":
@@ -261,7 +281,7 @@ export class CodexReader {
         for (const part of patch.split(/^\*\*\* (?:Add|Update) File: /m).slice(1))
           session.wrote(plusLines(part), part.slice(0, part.indexOf("\n")).trim());
       if (session.kind === "session") {
-        for (const [ms, words] of olderPrompts) session.prompt(ms, words, false);
+        for (const [ms, words, off] of olderPrompts) session.prompt(ms, words, { handsOff: off });
       }
     }
   }

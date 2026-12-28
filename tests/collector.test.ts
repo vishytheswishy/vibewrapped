@@ -3,7 +3,7 @@ import { type Log, read as readLogs } from "../collector/read.ts";
 import { linesAdded } from "../collector/survey.ts";
 import { activityFor } from "../src/lib/activities.ts";
 import { upload } from "../src/lib/wire.ts";
-import { claude, codexMeta, codexRow, codexTokens, logs, use, uuid } from "./logs.ts";
+import { claude, codexMeta, codexRow, codexTokens, logs, scrambled, use, uuid } from "./logs.ts";
 
 const read = async (logs: Log[], exclude: string[] = []) => {
   const survey = await readLogs(logs, { year: 2026, exclude });
@@ -85,7 +85,22 @@ describe("Claude Code", () => {
       }),
     );
     expect(sessions[0]?.prompts).toHaveLength(2);
-    expect(sessions[0]?.habits).toEqual({ interruptions: 1, planned: 1 });
+    expect(sessions[0]?.habits).toEqual({ interruptions: 1, planned: 1, handsOff: 0 });
+  });
+
+  test("knows which prompts went out with approvals off", async () => {
+    const one = claude(1);
+    const { sessions } = await read(
+      await logs({
+        [`claude/projects/a/${uuid(1)}.jsonl`]: [
+          one.ask(T(0), "careful now", { permissionMode: "default" }),
+          one.ask(T(1), "ship it", { permissionMode: "bypassPermissions" }),
+          one.ask(T(2), "and again", { permissionMode: "auto" }),
+          one.ask(T(3), "wait", { permissionMode: "plan" }),
+        ],
+      }),
+    );
+    expect(sessions[0]?.habits).toEqual({ interruptions: 0, planned: 1, handsOff: 2 });
   });
 
   test("counts only listed words, and none from code, paths or pasted text", async () => {
@@ -243,6 +258,29 @@ describe("Codex", () => {
         output: 45,
       },
     ]);
+  });
+
+  test("knows when nobody had to approve anything", async () => {
+    const turn = (settings: object, minute: number) => [
+      codexRow("turn_context", T(minute), { model: "gpt-6.3-astra", ...settings }),
+      codexRow("event_msg", T(minute), { type: "user_message", message: `go ${minute}` }),
+    ];
+    const { sessions } = await read(
+      await logs({
+        "codex/sessions/rollout-a.jsonl": [
+          codexMeta(1),
+          ...turn({}, 1),
+          ...turn({ approval_policy: "on-request", approvals_reviewer: "user" }, 2),
+          ...turn({ approval_policy: "never" }, 3),
+          ...turn({ approval_policy: "on-request", approvals_reviewer: "auto_review" }, 4),
+          ...turn({ approval_policy: { granular: { sandbox_approval: false } } }, 5),
+          ...turn({ approval_policy: { granular: { sandbox_approval: true } } }, 6),
+          ...turn({ approval_policy: { someday: 1 } }, 7),
+        ],
+      }),
+    );
+    expect(sessions[0]?.prompts).toHaveLength(7);
+    expect(sessions[0]?.habits.handsOff).toBe(3);
   });
 
   test("falls back to last-turn amounts in older logs, once for each total", async () => {
@@ -517,7 +555,7 @@ describe("Claude Cowork", () => {
     );
     expect(survey.filesRead).toBe(1);
     expect(sessions).toHaveLength(1);
-    expect(sessions[0]).toMatchObject({ id: uuid(1), tools: { Web: 1 } });
+    expect(sessions[0]).toMatchObject({ id: scrambled(uuid(1)), tools: { Web: 1 } });
     expect(sessions[0]?.prompts).toHaveLength(1);
   });
 

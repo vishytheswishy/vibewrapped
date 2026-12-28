@@ -102,6 +102,7 @@ export function demoSamples(): SessionSample[] {
           interruptions: prompts.filter(() => roll() < (plans ? 0.02 : 0.05) * (late ? 1.7 : 1))
             .length,
           planned: plans ? Math.ceil(prompts.length * 0.2) : 0,
+          handsOff: Math.floor(prompts.length * (late ? 1 : 0.9)),
         },
         spoken: {
           words: {
@@ -134,7 +135,7 @@ export function demoSamples(): SessionSample[] {
           written: { lines: 0, languages: {} },
           tools: { Read: Math.round(between(4, 30)), Search: Math.round(between(2, 18)) },
           spent: {},
-          habits: { interruptions: 0, planned: 0 },
+          habits: { interruptions: 0, planned: 0, handsOff: 0 },
           spoken: { words: {}, swears: {} },
         });
       }
