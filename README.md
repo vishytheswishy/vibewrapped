@@ -3,15 +3,16 @@
 Your year with coding agents, told as a series of stories, and how cooked you are at the end of it. Works with
 Codex, Claude Cowork, Claude Code, OpenCode and Antigravity.
 
-There's nothing to install and no account needed to watch. On a computer, drop your home folder on the page and your story
-plays. On a phone, sign in with GitHub and it starts from your year there.
+One click: sign in with GitHub and your year there plays, on a phone or a computer. Your agents' chats exist only on your
+computer, so for hours, real token counts and your type, drop your home folder on the page. That needs no account to watch, and
+nothing to install.
 
 ## Where the numbers come from
 
-| Source      | What it gives                                                           | Where it works     |
-| ----------- | ----------------------------------------------------------------------- | ------------------ |
-| Your chats  | Hours, tokens, spending, lines, words, night shifts, subagents, commits | Only your computer |
-| Your GitHub | Contributions, streak, days off, features and fixes, how cooked you are | Anywhere           |
+| Source      | What it gives                                                                         | Where it works     |
+| ----------- | ------------------------------------------------------------------------------------- | ------------------ |
+| Your chats  | Hours, tokens, spending, lines, words, night shifts, subagents, commits               | Only your computer |
+| Your GitHub | Contributions, streak, days off, features and fixes, public lines, how cooked you are | Anywhere           |
 
 Both end up in one story, on every device you sign in on.
 
@@ -67,6 +68,9 @@ It's a joke with real numbers, so know what it leaves out:
 
 - **Lines reviewed** is the most you could have checked before they landed: the lines written with approvals on. We can't
   see a review that happened later.
+- **With only GitHub**, lines come from your public commits (the latest 100 in each of your 25 busiest repositories, without
+  merges or commits over 2,000 lines) and from other people's public pull requests you reviewed. Tokens are then an estimate, 10
+  a line. That's the size of the code, not what it cost to write, so it gets no dollars and no Top X%.
 - **The dollars** are what your tokens cost at each model's list price. A subscription costs far less.
 - **Top X%** compares your average month with 1,473 developers who track their spending on
   [Viberank](https://www.viberank.app/data) (CC BY 4.0). They spend more than most people, and it's one figure across every

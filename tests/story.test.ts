@@ -113,12 +113,21 @@ const profile: GitHubYear = {
   daysOff: 120,
   features: 30,
   fixes: 45,
+  lines: { shipped: 16_000, reviewed: 700 },
 };
 
 describe("a year on GitHub alone", () => {
   test("is a story, on a phone or anywhere else", () => {
     const story = tell([], "UTC", profile);
-    expect(scenesIn(story)).toEqual(["streak", "fixes", "today", "cooked"]);
+    expect(scenesIn(story)).toEqual(["receipt", "streak", "fixes", "today", "cooked"]);
+    expect(story.receipt).toEqual({
+      tokens: 160_000,
+      estimated: true,
+      shipped: 16_000,
+      reviewed: 700,
+      spend: null,
+    });
+    expect(wordsFor("receipt", story).fine).toStartWith("This is an estimate");
     expect(wordsFor("streak", story)).toMatchObject({
       big: "9",
       unit: "days in a row",
@@ -180,9 +189,19 @@ describe("the receipt", () => {
     ]);
     expect(receipt).toMatchObject({ tokens: 39_000_000, shipped: 1_500, reviewed: 150 });
   });
+  test("never estimates for someone whose chats are there", () => {
+    const { receipt } = tell([sample("2026-03-02T10:00:00Z", 60, { usage })], "UTC", profile);
+    expect(receipt).toMatchObject({ tokens: 13_000_000, estimated: false, shipped: null });
+  });
   test("someone who doesn't code only spent tokens", () => {
     const { receipt } = tell([sample("2026-03-02T10:00:00Z", 60, { usage })]);
-    expect(receipt).toEqual({ tokens: 13_000_000, shipped: null, reviewed: null, spend: null });
+    expect(receipt).toEqual({
+      tokens: 13_000_000,
+      estimated: false,
+      shipped: null,
+      reviewed: null,
+      spend: null,
+    });
   });
   test("prices tokens at list price, and ranks an average month", () => {
     // $4 in, $5 to the cache, $2 back from it and $20 out.

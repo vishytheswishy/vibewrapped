@@ -97,7 +97,7 @@ const onGitHub = (userId: string, contributions: number) =>
     providerId: "github",
     userId,
     login: `${userId}-gh`,
-    github: { contributions, streak: null, daysOff: 0, features: 0, fixes: 0 },
+    github: { contributions, streak: null, daysOff: 0, features: 0, fixes: 0, lines: null },
   });
 
 test("someone with only GitHub has a story, and sharing it works", async () => {

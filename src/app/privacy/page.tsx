@@ -39,8 +39,8 @@ export default function Privacy() {
         </li>
         <li>
           If you sign in with GitHub, your username, and from this year your contribution total,
-          longest streak, days off, and how many public commits built or fixed something. We read
-          them when you sign in.
+          longest streak, days off, how many public commits built or fixed something, and how many
+          lines you added or reviewed in public. We read them when you sign in.
         </li>
         <li>How often you used each word on a fixed list of everyday words and swears.</li>
       </ul>

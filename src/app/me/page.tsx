@@ -23,13 +23,13 @@ const PRIVATE: SceneId[] = ["notes"];
 
 /** The three numbers from the receipt card, and where the spending lands. */
 function Tally({ receipt }: { receipt: NonNullable<Story["receipt"]> }) {
-  const { tokens, shipped, reviewed, spend } = receipt;
+  const { tokens, estimated, shipped, reviewed, spend } = receipt;
   return (
     <>
       <dl className="tally">
         {(
           [
-            ["Tokens spent", tokens],
+            [estimated ? "Tokens, roughly" : "Tokens spent", tokens],
             ["Lines shipped", shipped],
             ["Lines reviewed", reviewed],
           ] as const
@@ -44,6 +44,9 @@ function Tally({ receipt }: { receipt: NonNullable<Story["receipt"]> }) {
         )}
       </dl>
       {spend && <p>{standing(spend)}</p>}
+      {estimated && (
+        <p>From your public code on GitHub. Add your chats to see what you really spent.</p>
+      )}
     </>
   );
 }

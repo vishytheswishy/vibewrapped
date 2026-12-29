@@ -159,5 +159,6 @@ export const demoStory = (): Story =>
       daysOff: 88,
       features: 0,
       fixes: 0,
+      lines: null,
     },
   }) as Story;

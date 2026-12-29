@@ -926,6 +926,12 @@ body:has(.page)::before {
   margin-inline: auto;
   padding: 18px;
 }
-.start .folders:has(.told) ~ * {
+/* Once a story is ready, saving it is the only thing left to do. */
+.start:has(.told) > :not(.more),
+.more:has(.told) > summary,
+.more .folders:has(.told) ~ * {
   display: none;
+}
+.more > :not(summary) {
+  margin-top: 14px;
 }

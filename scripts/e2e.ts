@@ -424,6 +424,7 @@ try {
           daysOff: 120,
           features: 30,
           fixes: 45,
+          lines: { shipped: 16_000, reviewed: 700 },
         }),
         person.name,
       ],
@@ -440,6 +441,7 @@ try {
     if (request.method() === "POST") saved.push(request.url());
   });
   await dan.goto(SITE);
+  await dan.getByText("want your chats in it too").click();
   const bare = join(root, "bare");
   mkdirSync(join(bare, "Library"), { recursive: true });
   await dropFolder(dan, bare);
@@ -509,8 +511,8 @@ try {
   ).newPage();
   await phone.goto(SITE);
   check(
-    "a phone starts from GitHub and never asks for a folder",
-    (await phone.getByText("Start with your year on GitHub").count()) === 1 &&
+    "a phone gets one button and is never asked for a folder",
+    (await phone.locator(".start button").count()) === 1 &&
       (await phone.locator(".drop").count()) === 0,
   );
   await signIn(phone);

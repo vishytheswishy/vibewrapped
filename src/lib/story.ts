@@ -90,9 +90,12 @@ export interface Story {
   /**
    * `reviewed` is the most of the lines a person could have looked at before they landed: the
    * ones written with approvals on. Both are null for someone who writes no code.
+   * With only GitHub to go on, the lines are its own and `estimated` tokens are worked out
+   * from them: the size of the code, not what was spent writing it.
    */
   receipt: {
     tokens: number;
+    estimated: boolean;
     shipped: number | null;
     reviewed: number | null;
     spend: Spend | null;
@@ -143,6 +146,8 @@ const LONG_SECONDS = 15 * 60;
 const CODER_LINES = 500;
 /** With fewer commits than this, a split between bugs and features says nothing. */
 const FEWEST_COMMITS = 20;
+/** About what a line of code comes to. */
+const TOKENS_A_LINE = 10;
 
 type Span = readonly [number, number];
 
@@ -447,8 +452,12 @@ function fixesOf(chats: Commits, github: GitHubYear | null): Story["fixes"] {
 
 /** The scenes GitHub can tell by itself, on any device. */
 function githubScenes(github: GitHubYear) {
-  const { contributions, streak, daysOff } = github;
+  const { contributions, streak, daysOff, lines } = github;
   return {
+    receipt:
+      lines && lines.shipped >= CODER_LINES
+        ? { ...lines, tokens: lines.shipped * TOKENS_A_LINE, estimated: true, spend: null }
+        : null,
     streak: streak && { ...streak, off: daysOff, contributions },
     percent: Math.round((contributions / LEGEND_CONTRIBUTIONS) * 100),
   };
@@ -480,6 +489,7 @@ export function tellStory(
       year,
       name,
       days: [],
+      receipt: onGitHub.receipt,
       streak: onGitHub.streak,
       fixes,
       today: comparedToday({ lines: 0, languages: {} }, 0, github.contributions),
@@ -661,6 +671,7 @@ export function tellStory(
       output > 0
         ? {
             tokens: fresh + cached + output,
+            estimated: false,
             shipped: codes ? lines : null,
             reviewed: codes ? reviewedOf(samples) : null,
             spend: spendOf(usage, days.length),

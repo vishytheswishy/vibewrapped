@@ -105,21 +105,31 @@ const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => C
     human: `By hand? ${typing(output)} of full-time typing. Read by nobody.`,
     fine: `One book is 90,000 words. To write it all, your agents read ${short(fresh + cached)} tokens. That's War and Peace ${warAndPeaces(fresh + cached)}.`,
   }),
-  receipt: ({ tokens, spend, reviewed }) => ({
-    setup: "Your total",
-    big: short(tokens),
-    unit: spend ? `tokens, about ${dollars(spend.dollars)} at list price` : "tokens",
-    human: spend ? standing(spend) : "No refunds.",
-    fine: [
-      "Tokens are everything your agents read and wrote. Most of it is the same chat, read again and again.",
-      reviewed !== null &&
-        "Lines reviewed is the most you could have checked before they landed: the ones written with approvals on. We can’t see reviews that happened later, on GitHub.",
-      spend &&
-        `The dollars are what those tokens cost at each model’s list price. A subscription costs far less. The ranking is an estimate: your average month against ${n(TRACKERS)} developers on viberank.app (CC BY 4.0), who spend more than most. It covers all apps together.`,
-    ]
-      .filter(Boolean)
-      .join(" "),
-  }),
+  receipt: ({ tokens, estimated, spend, reviewed }) => {
+    if (estimated)
+      return {
+        setup: "Your public code is about",
+        big: short(tokens),
+        unit: "tokens",
+        human: "Your agent rereads that before lunch.",
+        fine: "This is an estimate: 10 tokens for each line you added in public commits this year, without merges or commits over 2,000 lines. It’s the size of the code. What your agents spent is usually far more, and only your chats know it. Lines reviewed are the ones in other people’s public pull requests that you reviewed.",
+      };
+    return {
+      setup: "Your total",
+      big: short(tokens),
+      unit: spend ? `tokens, about ${dollars(spend.dollars)} at list price` : "tokens",
+      human: spend ? standing(spend) : "No refunds.",
+      fine: [
+        "Tokens are everything your agents read and wrote. Most of it is the same chat, read again and again.",
+        reviewed !== null &&
+          "Lines reviewed is the most you could have checked before they landed: the ones written with approvals on. We can’t see reviews that happened later, on GitHub.",
+        spend &&
+          `The dollars are what those tokens cost at each model’s list price. A subscription costs far less. The ranking is an estimate: your average month against ${n(TRACKERS)} developers on viberank.app (CC BY 4.0), who spend more than most. It covers all apps together.`,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    };
+  },
   marathon: ({ active, prompts, output, date: day }) => ({
     setup: "Your longest session",
     big: length(active),

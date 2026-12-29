@@ -87,7 +87,7 @@ function Preview({
   );
 }
 
-/** The first thing anyone does: drop a folder on a computer, or start from GitHub on a phone. */
+/** One click to a story. Everything else is folded away under it. */
 export function Start({
   providers,
   year,
@@ -98,28 +98,30 @@ export function Start({
   guess: Computer;
 }) {
   const computer = useComputer(guess);
-  if (computer === "phone")
-    return (
-      <>
-        <p>Start with your year on GitHub. Your agents' chats join in from your computer later.</p>
-        <SignInButtons providers={providers} />
-      </>
-    );
+  const [first, ...others] = providers;
   return (
     <>
-      <Folders
-        computer={computer}
-        year={year}
-        ready={(counted) => <Preview counted={counted} providers={providers} year={year} />}
-      />
-      {providers.length > 0 && (
-        <>
-          <p>
-            It counts right here, and your chats never leave this computer. Or start with an
-            account:
-          </p>
-          <SignInButtons providers={providers} quiet />
-        </>
+      {first && <SignInButtons providers={[first]} say="Find out with" />}
+      {first?.id === "github" && (
+        <p>One click. It reads your contributions and public commits, never your private code.</p>
+      )}
+      {(computer !== "phone" || others.length > 0) && (
+        <details className="more" open={!first}>
+          <summary>
+            {computer === "phone" ? "No GitHub?" : "No GitHub, or want your chats in it too?"}
+          </summary>
+          {computer !== "phone" && (
+            <Folders
+              computer={computer}
+              year={year}
+              ready={(counted) => <Preview counted={counted} providers={providers} year={year} />}
+            />
+          )}
+          {computer !== "phone" && (
+            <p>It counts right here. Your chats never leave this computer.</p>
+          )}
+          {others.length > 0 && <SignInButtons providers={others} quiet />}
+        </details>
       )}
     </>
   );

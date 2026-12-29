@@ -57,6 +57,13 @@
       "when": 1798504287543,
       "tag": "0007_drop_contributions",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798506327274,
+      "tag": "0008_github_lines",
+      "breakpoints": true
     }
   ]
 }

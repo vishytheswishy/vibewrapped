@@ -453,7 +453,7 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
       const paper = on([383, 110, 154, 144], [106, 157, 68, 63]);
       const step = paper.h / 3;
       const rows = [
-        ["Tokens spent", story.receipt?.tokens],
+        [story.receipt?.estimated ? "Tokens, roughly" : "Tokens spent", story.receipt?.tokens],
         ["Lines shipped", story.receipt?.shipped],
         ["Lines reviewed", story.receipt?.reviewed],
       ] as const;
