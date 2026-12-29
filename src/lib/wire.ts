@@ -57,6 +57,8 @@ export const sessionSample = z.strictObject({
     lines: count,
     languages: z.partialRecord(z.enum(LANGUAGES), count),
   }),
+  /** Commits the agent made, by what their first words say they did. Never the message. */
+  commits: z.strictObject({ features: count, fixes: count, other: count }),
   habits: z.strictObject({
     interruptions: count,
     planned: count,

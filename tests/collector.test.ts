@@ -209,7 +209,7 @@ describe("Claude Code", () => {
     ]);
   });
 
-  test("counts lines only from work that succeeded", async () => {
+  test("counts lines and commits only from work that succeeded", async () => {
     const one = claude(1);
     const patch = [{ lines: [" same", "-old", "+new", "+newer"] }];
     const { sessions } = await read(
@@ -233,6 +233,15 @@ describe("Claude Code", () => {
           one.result(T(5), "bad", { toolUseResult: "Error: no match" }, true),
           one.answer(T(6), "m4", 1, use("big", "Write", { content: "z\n".repeat(2001) })),
           one.result(T(7), "big"),
+          ...["Add tabs", "Fix tabs"].flatMap((subject, i) => [
+            one.answer(
+              T(8 + i),
+              subject,
+              1,
+              use(subject, "Bash", { command: `git commit -m "${subject}"` }),
+            ),
+            one.result(T(8 + i, 5), subject, {}, i === 1),
+          ]),
         ],
       }),
     );
@@ -240,6 +249,7 @@ describe("Claude Code", () => {
       lines: 5,
       languages: { Python: 3, TypeScript: 2 },
     });
+    expect(sessions[0]?.commits).toEqual({ features: 1, fixes: 0, other: 0 });
   });
 });
 
@@ -378,6 +388,13 @@ describe("Codex", () => {
           codexRow("token_usage_record", T(1), { response_id: "r1", usage: codexTokens(4) }),
           patch("completed"),
           patch("failed"),
+          ...[0, 1].map((exit_code) =>
+            item({
+              type: "CommandExecution",
+              command: ["zsh", "-lc", 'git commit -m "Fix a"'],
+              exit_code,
+            }),
+          ),
         ],
       }),
     );
@@ -385,6 +402,7 @@ describe("Codex", () => {
       lines: 5,
       languages: { TypeScript: 5 },
     });
+    expect(sessions[0]?.commits).toEqual({ features: 0, fixes: 1, other: 0 });
   });
 });
 

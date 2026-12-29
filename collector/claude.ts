@@ -100,10 +100,11 @@ const HANDS_OFF = new Set(["bypassPermissions", "dontAsk", "auto", "acceptEdits"
 const NOT_TYPED =
   /^\s*(?:<(?:command-|local-command|task-notification|scheduled-task|bash-)|Caveat: The messages below|This session is being continued)/;
 
-/** What a tool call will have written, if it works. */
+/** What a tool call will have done, if it works. */
 interface Plan {
   lines: number;
   path: string;
+  command: string;
 }
 
 function planOf(name: string, asked: z.infer<typeof input>): Plan {
@@ -119,6 +120,7 @@ function planOf(name: string, asked: z.infer<typeof input>): Plan {
   return {
     lines: pairs.reduce((sum, one) => sum + linesAdded(one.old_string, one.new_string), 0),
     path: asked.file_path ?? asked.notebook_path ?? "",
+    command: asked.command ?? "",
   };
 }
 
@@ -133,7 +135,7 @@ export class ClaudeReader {
   /** The highest usage seen per message, since every block repeats it. */
   readonly #spent = new Map<string, Tokens>();
   readonly #tools = new Set<string>();
-  /** Edits still waiting to hear whether they worked. */
+  /** Edits and commands still waiting to hear whether they worked. */
   readonly #pending = new Map<string, Plan>();
   readonly #copies = new Set<string>();
   readonly #queued = new Set<string>();
@@ -212,7 +214,7 @@ export class ClaudeReader {
         session.tool(block.name);
         session.starts(ms, activityFor(toolFor(block.name), block.input?.command));
         const plan = planOf(block.name, block.input ?? {});
-        if (plan.lines > 0) this.#pending.set(block.id, plan);
+        if (plan.lines > 0 || plan.command) this.#pending.set(block.id, plan);
       }
     }
     if (!message.usage || !message.id || !message.model || message.model === "<synthetic>") return;
@@ -252,6 +254,7 @@ export class ClaudeReader {
       if (!plan) continue;
       this.#pending.delete(id);
       if (failed) continue;
+      session.committed(plan.command);
       // The patch is exact, where a rewritten file would count every line again.
       const patch = entry.toolUseResult?.structuredPatch.flatMap((hunk) => hunk.lines) ?? [];
       session.wrote(patch.length > 0 ? plusLines(patch.join("\n")) : plan.lines, plan.path);

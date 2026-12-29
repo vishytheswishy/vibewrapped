@@ -136,6 +136,14 @@ test("reads OpenCode 1 from a database whose changes aren't merged yet", async (
       metadata: { files: [{ filePath: "/work/app/d.rs", patch: "@@\n+x\n+y\n+z\n" }] },
     }),
     tool("bash", 40, 100, { input: { command: "bun test" }, metadata: {} }),
+    tool("bash", 100, 100, {
+      input: { command: 'git commit -m "Add tabs"' },
+      metadata: { exit: 0 },
+    }),
+    tool("bash", 100, 100, {
+      input: { command: 'git commit -m "Fix tabs"' },
+      metadata: { exit: 1 },
+    }),
     tool("acme_internal_thing", 101, 102, { input: {}, metadata: {} }),
   ]);
   say("ses_main", 120, { ...assistant, error: { name: "MessageAbortedError" } }, []);
@@ -164,7 +172,8 @@ test("reads OpenCode 1 from a database whose changes aren't merged yet", async (
     },
   ]);
   expect(main?.written).toEqual({ lines: 6, languages: { TypeScript: 2, Python: 1, Rust: 3 } });
-  expect(main?.tools).toEqual({ Edit: 5, Shell: 1, Other: 1 });
+  expect(main?.tools).toEqual({ Edit: 5, Shell: 3, Other: 1 });
+  expect(main?.commits).toEqual({ features: 1, fixes: 0, other: 0 });
   expect(main?.spent.Testing).toBe(62);
   expect(main?.habits).toEqual({ interruptions: 1, planned: 1, handsOff: 0, long: 0 });
   expect(main?.spoken.swears).toEqual({ damn: 1 });

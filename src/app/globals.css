@@ -416,10 +416,27 @@ body:has(.home, .player) .site-header {
 .start .actions {
   justify-content: center;
 }
-.start > p {
-  font-size: 15px;
-  order: 2;
+.start > * {
   width: 100%;
+}
+.start > .button {
+  width: auto;
+}
+.start > p {
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.invitation .start {
+  margin-top: 0.9em;
+}
+.start :is(.folder-steps, ul) {
+  width: fit-content;
+  margin-inline: auto;
+  text-align: left;
+}
+.start [role="alert"] {
+  padding: 12px;
+  background: #ffd6de;
 }
 @media (max-width: 1320px), (max-height: 780px) {
   .letters {
@@ -578,7 +595,7 @@ body:has(.page)::before {
 .page h3 {
   font-size: clamp(22px, 3vw, 31px);
 }
-.page
+:is(.page, .start)
   :is(
     section,
     form,
@@ -597,7 +614,7 @@ body:has(.page)::before {
   + * {
   margin-top: 16px;
 }
-.page .actions > * {
+:is(.page, .start) .actions > * {
   margin-block: 0;
 }
 .page > section {
@@ -659,10 +676,7 @@ body:has(.page)::before {
   font-size: 0.94em;
   min-width: 0;
 }
-.launch .button {
-  gap: 10px;
-}
-.page .copy .button {
+:is(.page, .start) .copy .button {
   margin: 0;
   flex-shrink: 0;
 }
@@ -877,4 +891,41 @@ body:has(.page)::before {
   .leaderboard .percent {
     font-size: 21px;
   }
+}
+
+.whole {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--ink);
+  background: var(--paper);
+}
+.tally {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 14px;
+  margin: 22px 0 16px;
+}
+.tally div {
+  background: #fff5cc;
+  padding: 16px;
+}
+.tally dd {
+  margin: 6px 0 0;
+  font: 700 clamp(30px, 4vw, 43px) / 1 var(--title);
+  letter-spacing: -0.03em;
+}
+.start .folders {
+  width: min(100%, 27em);
+  margin-inline: auto;
+  padding: 18px;
+}
+.start .folders:has(.told) ~ * {
+  display: none;
 }

@@ -1,9 +1,13 @@
 import type { Activity } from "./activities.ts";
+import { type Commits, noCommits } from "./commits.ts";
+import { DAY, dateOf, dayNumberOf, longestRunOf } from "./days.ts";
+import type { GitHubYear } from "./github.ts";
 import { books, workWeeksIn } from "./human.ts";
 import type { Language } from "./languages.ts";
-import { FEWEST_DAYS, race } from "./legends.ts";
+import { FEWEST_DAYS, LEGEND_CONTRIBUTIONS, race } from "./legends.ts";
 import { type Note, patchNotes } from "./notes.ts";
-import { comparedToday, type Today } from "./today.ts";
+import { type Spend, spendOf } from "./spend.ts";
+import { comparedToday, FEWEST_CONTRIBUTIONS, type Today } from "./today.ts";
 import { masked, type Swear } from "./vocabulary.ts";
 import type { SessionSample, Source } from "./wire.ts";
 
@@ -14,10 +18,13 @@ export const SCENES = [
   "main",
   "spent",
   "books",
+  "receipt",
   "marathon",
   "night",
   "swarm",
   "words",
+  "streak",
+  "fixes",
   "today",
   "notes",
   "cooked",
@@ -31,10 +38,13 @@ export const SCENE_NAMES: Record<SceneId, string> = {
   main: "Your top models",
   spent: "Where the time went",
   books: "Slop produced",
+  receipt: "The receipt",
   marathon: "Longest session",
   night: "Latest night",
   swarm: "Most at once",
   words: "Your top words",
+  streak: "GitHub streak",
+  fixes: "Bugs vs. features",
   today: "You vs. the metas",
   notes: "Patch notes",
   cooked: "How cooked",
@@ -57,7 +67,7 @@ export interface Day {
 export interface Story {
   year: number;
   name: string;
-  /** Every day from the first session to the last. A day off has no active time. */
+  /** Every day from the first session to the last. Empty without any. A day off has no active time. */
   days: Day[];
   intro: { first: string; last: string } | null;
   /**
@@ -77,6 +87,16 @@ export interface Story {
   spent: { activity: Activity | "Writing" | "Chatting"; minutes: number; share: number }[] | null;
   /** Tokens written and read. `cached` is the part of the reading that was a re-read. */
   books: { fresh: number; cached: number; output: number } | null;
+  /**
+   * `reviewed` is the most of the lines a person could have looked at before they landed: the
+   * ones written with approvals on. Both are null for someone who writes no code.
+   */
+  receipt: {
+    tokens: number;
+    shipped: number | null;
+    reviewed: number | null;
+    spend: Spend | null;
+  } | null;
   /** `output` is the tokens written in that one session. */
   marathon: { date: string; active: number; prompts: number; output: number } | null;
   night: { hours: number[]; peakHour: number; latest: { date: string; minute: number } } | null;
@@ -89,20 +109,22 @@ export interface Story {
     favorite: string | null;
     prompts: number;
   } | null;
+  /** From their GitHub calendar. `off` is days so far this year without a contribution. */
+  streak: { days: number; first: string; last: string; off: number; contributions: number } | null;
+  /** Commits that built or fixed something. The fuller source wins, since they can overlap. */
+  fixes: { features: number; fixes: number; source: "chats" | "github" } | null;
   /** Against people building with agents this year. It has no part in `cooked`. */
   today: Today | null;
   notes: Note[] | null;
   /**
-   * `percent` is lines written against the median legend. For someone whose agents don't
-   * write code it's agent hours against a full-time job, and `basis` says which.
+   * `percent` is GitHub contributions against the median legend's. For someone without them
+   * it's agent hours against a full-time job, and `basis` says which.
    */
   cooked: {
     percent: number;
-    basis: "lines" | "hours";
-    /** Lines added in an average day, days off included. */
-    lines: number;
+    basis: "github" | "hours";
     language: Language | null;
-    /** Up to three habits that stand out, the strongest first. */
+    /** Up to three habits that stand out, the strongest first. Few show on GitHub alone. */
     types: Type[];
   } | null;
 }
@@ -116,10 +138,11 @@ export interface Type {
   evidence: { value: string; label: string }[];
 }
 
-const DAY = 86_400;
 const LONG_SECONDS = 15 * 60;
 /** With fewer lines of code than this, someone isn't here to be ranked against engineers. */
 const CODER_LINES = 500;
+/** With fewer commits than this, a split between bugs and features says nothing. */
+const FEWEST_COMMITS = 20;
 
 type Span = readonly [number, number];
 
@@ -145,8 +168,6 @@ function wallClock(timeZone: string): (epoch: number) => number {
   };
 }
 
-const dateOf = (dayNumber: number) => new Date(dayNumber * DAY * 1000).toISOString().slice(0, 10);
-const dayNumberOf = (date: string) => Date.parse(`${date}T00:00:00Z`) / 1000 / DAY;
 const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0);
 
 export function union(spans: Span[]): [number, number][] {
@@ -170,18 +191,6 @@ export function mostAtOnce(spans: Span[]): number {
     most = Math.max(most, now);
   }
   return most;
-}
-
-function longestRunOf(dates: number[]): { days: number; first: number; last: number } | null {
-  let best: { days: number; first: number; last: number } | null = null;
-  let first = Number.NaN;
-  let previous = Number.NaN;
-  for (const day of dates) {
-    if (day !== previous + 1) first = day;
-    previous = day;
-    if (!best || day - first + 1 > best.days) best = { days: day - first + 1, first, last: day };
-  }
-  return best;
 }
 
 /** Seconds of wall clock for each session. Sessions running side by side split a moment evenly. */
@@ -251,13 +260,42 @@ interface Habits {
 const STANDS_OUT = 0.35;
 const MOST_TYPES = 3;
 
+type Scored = Type & { score: number };
+
+const strongestOf = (kinds: Scored[]): Type[] =>
+  kinds
+    .filter(({ score }) => score > STANDS_OUT)
+    .toSorted((a, b) => b.score - a.score)
+    .slice(0, MOST_TYPES)
+    .map(({ score: _score, ...type }) => type);
+
+/** The one habit commits alone can show. */
+function debuggerOf(fixes: Story["fixes"]): Scored[] {
+  if (!fixes) return [];
+  const share = fixes.fixes / (fixes.fixes + fixes.features);
+  return [
+    {
+      // More bugs than features is already strong.
+      score: (share - 0.3) / 0.3,
+      kind: "Debugger",
+      line: "Shipped the bug. Shipped the fix. Counted both.",
+      traits: "Debugger traits",
+      tends: "debug in prod",
+      evidence: [
+        { value: n(fixes.fixes), label: `${plural(fixes.fixes, "bug")} fixed` },
+        { value: n(fixes.features), label: `${plural(fixes.features, "feature")} built` },
+      ],
+    },
+  ];
+}
+
 /** Names the habits that stand out most. Each score is 1 when the habit is already strong. */
 function classify(
   story: Story,
   { nightShare, interruptions, handsOff, long, legends, streak }: Habits,
-): Type[] | null {
+): Type[] {
   const { time, marathon, night, swarm, books: slop } = story;
-  if (!time) return null;
+  if (!time) return [];
   const span = story.days.length;
   const longest = (marathon?.active ?? 0) / 3600;
   const hours = { value: n(time.minutes / 60), label: "hours with an agent running" };
@@ -267,7 +305,8 @@ function classify(
   const swears = (story.words?.swears ?? 0) / Math.max(1, time.prompts);
   const favorite = story.app?.[0]?.name ?? "Claude";
   const unchecked = Math.min(1, handsOff / Math.max(1, time.prompts));
-  const kinds = [
+  const kinds: Scored[] = [
+    ...debuggerOf(story.fixes),
     {
       // A legend's worth of code, with approvals off and nobody hitting stop.
       score: (legends ?? 0) * unchecked * Math.max(0, 1 - steering / 0.12),
@@ -359,11 +398,7 @@ function classify(
       ],
     },
   ];
-  const strongest = kinds
-    .filter(({ score }) => score > STANDS_OUT)
-    .toSorted((a, b) => b.score - a.score)
-    .slice(0, MOST_TYPES)
-    .map(({ score: _score, ...type }) => type);
+  const strongest = strongestOf(kinds);
   if (strongest.length > 0) return strongest;
   return [
     {
@@ -385,18 +420,77 @@ export function clockTime(minute: number): string {
   return `${hour % 12 || 12}:${String(minute % 60).padStart(2, "0")} ${hour < 12 ? "am" : "pm"}`;
 }
 
+/** Lines Claude and Codex wrote, times how often they had to ask. The other apps don't say. */
+function reviewedOf(samples: SessionSample[]): number | null {
+  const known = samples.filter(({ source }) => source === "claude-code" || source === "codex");
+  const lines = sum(known.map(({ written }) => written.lines));
+  if (lines === 0) return null;
+  const asked = known.filter(({ prompts, written }) => prompts.length > 0 && written.lines > 0);
+  const looked = sum(
+    asked.map(
+      ({ prompts, written, habits }) => written.lines * (1 - habits.handsOff / prompts.length),
+    ),
+  );
+  // A helper runs with whatever its owner chose, so its lines get the same share.
+  const theirs = sum(asked.map(({ written }) => written.lines));
+  return theirs > 0 ? Math.round((lines * looked) / theirs) : null;
+}
+
+/** Bugs and features from whichever place saw more of them. */
+function fixesOf(chats: Commits, github: GitHubYear | null): Story["fixes"] {
+  const [most] = [
+    { features: chats.features, fixes: chats.fixes, source: "chats" as const },
+    { features: github?.features ?? 0, fixes: github?.fixes ?? 0, source: "github" as const },
+  ].toSorted((a, b) => b.features + b.fixes - (a.features + a.fixes));
+  return most && most.features + most.fixes >= FEWEST_COMMITS ? most : null;
+}
+
+/** The scenes GitHub can tell by itself, on any device. */
+function githubScenes(github: GitHubYear) {
+  const { contributions, streak, daysOff } = github;
+  return {
+    streak: streak && { ...streak, off: daysOff, contributions },
+    percent: Math.round((contributions / LEGEND_CONTRIBUTIONS) * 100),
+  };
+}
+
+const NOTHING = Object.fromEntries(SCENES.map((scene) => [scene, null])) as {
+  [Id in SceneId]: null;
+};
+
 export function tellStory(
   samples: SessionSample[],
   {
     year,
     timeZone,
     name,
-    contributions,
-  }: { year: number; timeZone: string; name: string; contributions: number | null },
+    github: profile,
+  }: { year: number; timeZone: string; name: string; github: GitHubYear | null },
 ): Story | null {
+  // An empty profile means the work happens somewhere else.
+  const github = profile && profile.contributions >= FEWEST_CONTRIBUTIONS ? profile : null;
+  const onGitHub = github && githubScenes(github);
   const sessions = samples.filter((sample) => sample.kind === "session");
   const subagents = samples.filter((sample) => sample.kind === "subagent");
-  if (sessions.length === 0) return null;
+  if (sessions.length === 0) {
+    if (!onGitHub) return null;
+    const fixes = fixesOf(noCommits(), github);
+    return {
+      ...NOTHING,
+      year,
+      name,
+      days: [],
+      streak: onGitHub.streak,
+      fixes,
+      today: comparedToday({ lines: 0, languages: {} }, 0, github.contributions),
+      cooked: {
+        percent: onGitHub.percent,
+        basis: "github",
+        language: null,
+        types: strongestOf(debuggerOf(fixes)),
+      },
+    };
+  }
   const local = wallClock(timeZone);
 
   const activeByDay = new Map<number, number>();
@@ -471,7 +565,11 @@ export function tellStory(
   const lines = sum(written.map((one) => one.lines));
   const codes = sum(Object.values(languages)) >= CODER_LINES;
   const legends = codes ? race(lines, days.length) : null;
-  const today = comparedToday({ lines: codes ? lines : 0, languages }, days.length, contributions);
+  const today = comparedToday(
+    { lines: codes ? lines : 0, languages },
+    days.length,
+    github?.contributions ?? null,
+  );
 
   const shares = sharesOf(sessions);
   const each = <T>(parts: (one: SessionSample) => [T, number][]) =>
@@ -488,6 +586,14 @@ export function tellStory(
     const active = sum(one.active.map(([from, to]) => to - from));
     return [...parts, ["Chatting", Math.max(0, active - sum(parts.map(([, s]) => s)))]];
   });
+
+  const commits = noCommits();
+  for (const one of samples)
+    for (const kind of ["features", "fixes", "other"] as const) commits[kind] += one.commits[kind];
+  const [fresh, cached] = [
+    sum(usage.map((row) => row.input + row.cacheWrite)),
+    sum(usage.map((row) => row.cacheRead)),
+  ];
 
   const agentHours =
     sum([...sessions, ...subagents].flatMap((one) => one.active.map(([a, b]) => b - a))) / 3600;
@@ -550,14 +656,18 @@ export function tellStory(
             prompts: prompts.length,
           }
         : null,
-    books:
+    books: output > 0 ? { fresh, cached, output } : null,
+    receipt:
       output > 0
         ? {
-            fresh: sum(usage.map((row) => row.input + row.cacheWrite)),
-            cached: sum(usage.map((row) => row.cacheRead)),
-            output,
+            tokens: fresh + cached + output,
+            shipped: codes ? lines : null,
+            reviewed: codes ? reviewedOf(samples) : null,
+            spend: spendOf(usage, days.length),
           }
         : null,
+    streak: onGitHub?.streak ?? null,
+    fixes: codes || github ? fixesOf(commits, github) : null,
     today,
     notes: notes.length > 0 ? notes : null,
     cooked: null,
@@ -574,12 +684,11 @@ export function tellStory(
   const record = Math.max(FEWEST_DAYS, days.length);
   return {
     ...story,
-    cooked: types && {
+    cooked: {
       types,
-      basis: legends ? "lines" : "hours",
-      lines: lines / record,
+      basis: onGitHub ? "github" : "hours",
       language: (ranked([languages])[0]?.[0] as Language | undefined) ?? null,
-      percent: Math.round((legends ?? workWeeksIn(agentHours) / (record / 7)) * 100),
+      percent: onGitHub?.percent ?? Math.round((workWeeksIn(agentHours) / (record / 7)) * 100),
     },
   };
 }

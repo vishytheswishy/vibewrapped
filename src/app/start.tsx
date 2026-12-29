@@ -1,0 +1,126 @@
+"use client";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { receipt } from "../../collector/receipt.ts";
+import type { Provider } from "../lib/auth.ts";
+import { tellStory } from "../lib/story.ts";
+import type { Computer } from "../ui/agent.ts";
+import { useComputer } from "../ui/computer.ts";
+import { type Counted, Folders } from "../ui/Folders.tsx";
+import { keep } from "../ui/kept.ts";
+import { SignInButtons } from "./sign-in-buttons.tsx";
+
+const Player = lazy(() => import("../story/Story.tsx").then(({ Story }) => ({ default: Story })));
+
+/** Plays someone's story before they've signed in. Nothing here is sent anywhere. */
+function Preview({
+  counted: { sessions },
+  providers,
+  year,
+}: {
+  counted: Counted;
+  providers: Provider[];
+  year: number;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [playing, setPlaying] = useState(true);
+  const story = useMemo(() => {
+    const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+    return tellStory(sessions, { year, timeZone, name: "You", github: null });
+  }, [sessions, year]);
+
+  useEffect(() => {
+    // A browser that won't keep them still plays the story. They'd drop the folder again to save it.
+    keep(sessions).catch(() => {});
+    setPlaying(true);
+  }, [sessions]);
+  useEffect(() => {
+    if (playing) dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [playing]);
+
+  if (!story) return <p role="alert">Those chats are too short for a story.</p>;
+  return (
+    <section className="told">
+      <h3>Your story's ready</h3>
+      <button type="button" className="button quiet" onClick={() => setPlaying(true)}>
+        Play it again
+      </button>
+      <p>Save it to share it and to see how you score against Linus Torvalds.</p>
+      <SignInButtons providers={providers} next="/me?save=1" say="Save with" />
+      <details>
+        <summary>What saving sends</summary>
+        <ul>
+          {receipt(sessions).map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      </details>
+      {createPortal(
+        <dialog
+          ref={dialog}
+          className="whole"
+          aria-label="Your story"
+          onClose={() => setPlaying(false)}
+        >
+          {playing && (
+            <Suspense fallback={<p role="status">Here it comes…</p>}>
+              <Player
+                story={story}
+                onClose={() => setPlaying(false)}
+                actions={
+                  providers.length > 0 && (
+                    <SignInButtons
+                      providers={providers.slice(0, 1)}
+                      next="/me?save=1"
+                      say="Save with"
+                    />
+                  )
+                }
+              />
+            </Suspense>
+          )}
+        </dialog>,
+        document.body,
+      )}
+    </section>
+  );
+}
+
+/** The first thing anyone does: drop a folder on a computer, or start from GitHub on a phone. */
+export function Start({
+  providers,
+  year,
+  guess,
+}: {
+  providers: Provider[];
+  year: number;
+  guess: Computer;
+}) {
+  const computer = useComputer(guess);
+  if (computer === "phone")
+    return (
+      <>
+        <p>Start with your year on GitHub. Your agents' chats join in from your computer later.</p>
+        <SignInButtons providers={providers} />
+      </>
+    );
+  return (
+    <>
+      <Folders
+        computer={computer}
+        year={year}
+        ready={(counted) => <Preview counted={counted} providers={providers} year={year} />}
+      />
+      {providers.length > 0 && (
+        <>
+          <p>
+            It counts right here, and your chats never leave this computer. Or start with an
+            account:
+          </p>
+          <SignInButtons providers={providers} quiet />
+        </>
+      )}
+    </>
+  );
+}

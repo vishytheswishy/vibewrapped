@@ -1,10 +1,15 @@
 "use client";
-import { useRouter } from "next/navigation";
-import { type DragEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { receipt } from "../../collector/receipt.ts";
-import { type Computer, thisComputer } from "./computer.ts";
+import {
+  type DragEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import type { Computer } from "./agent.ts";
 import type { Report } from "./count.worker.ts";
-import { added, countLogs, dropped, type Found, picked, send } from "./folders.ts";
+import { added, countLogs, dropped, type Found, picked } from "./folders.ts";
 
 // Every browser on a Mac says "Safari" except Firefox, but only Safari leaves out the rest.
 const isSafari = () =>
@@ -72,28 +77,39 @@ const APPS: App[] = [
   },
 ];
 
+/** How to get hold of the home folder, which no app shows by default. */
+const HOME: Record<Exclude<Computer, "phone">, string> = {
+  mac: "In Finder, press ⌘ Shift H, then ⌘ ↑. Drag the folder that's selected.",
+  windows: "Open C:\\Users in File Explorer. Drag the folder with your name.",
+  linux: "Open your file manager one level above Home. Drag the folder with your name.",
+};
+
 const STEPS: Record<Exclude<Computer, "phone">, string[]> = {
   mac: ["Press ⌘ Shift G, then ⌘ V, then Return.", "Press Upload or Open."],
   windows: ["Press Ctrl V in the Folder box at the bottom.", "Press Upload."],
   linux: ["Press Ctrl L, then Ctrl V, then Enter.", "Press Upload or Open."],
 };
 
+export type Counted = Extract<Report, { state: "counted" }>;
+
 type State =
   | { at: "choosing"; problem?: string }
   | { at: "looking" }
   | { at: "counting"; percent: number }
-  | ({ at: "ready"; sending: boolean; problem?: string } & Pick<
-      Extract<Report, { state: "counted" }>,
-      "sessions" | "phrase" | "unread"
-    >)
-  | { at: "sent" };
+  | { at: "ready"; counted: Counted };
 
 const never = () => () => {};
 
-/** Reads someone's logs in their browser, shows what it counted, and sends only that. */
-export function Folders({ year }: { year: number }) {
-  const router = useRouter();
-  const computer = useSyncExternalStore(never, thisComputer, () => "mac" as const);
+/** Reads someone's logs in their browser. What happens to the counts is up to `ready`. */
+export function Folders({
+  computer,
+  year,
+  ready,
+}: {
+  computer: Exclude<Computer, "phone">;
+  year: number;
+  ready: (counted: Counted) => ReactNode;
+}) {
   const safari = useSyncExternalStore(never, isSafari, () => false);
   const [name, setName] = useState("Codex");
   const [state, setState] = useState<State>({ at: "choosing" });
@@ -104,16 +120,6 @@ export function Folders({ year }: { year: number }) {
   const stop = useRef(() => {});
   useEffect(() => () => stop.current(), []);
 
-  if (computer === "phone")
-    return (
-      <div className="folders">
-        <p>
-          Almost. Your chats are on your computer, not your phone. Open this page there and sign in
-          the same way.
-        </p>
-      </div>
-    );
-
   const apps = APPS.filter((app) => app.where[computer]);
   const app = apps.find((one) => one.name === name) ?? apps[0];
   const address = app?.where[computer] ?? "";
@@ -123,7 +129,9 @@ export function Folders({ year }: { year: number }) {
     if (more.length === 0) {
       setState({
         at: "choosing",
-        problem: `There are no chats in that folder. For ${app?.name}, it should be ${address}`,
+        problem: safari
+          ? "There are no chats in there that Safari can see. Try this page in Chrome or Edge."
+          : "There are no chats in there. Try your home folder, the one with your name on it.",
       });
       return;
     }
@@ -134,11 +142,12 @@ export function Folders({ year }: { year: number }) {
     );
     stop.current = job.stop;
     try {
-      const { sessions, phrase, unread } = await job.done;
+      const counted = await job.done;
+      const { sessions, unread } = counted;
       found.current = found.current.filter(({ path }) => !unread.includes(path));
       setState(
         sessions.length > 0
-          ? { at: "ready", sending: false, sessions, phrase, unread }
+          ? { at: "ready", counted }
           : {
               at: "choosing",
               problem: unread.length > 0 ? CHANGED : `Those chats have nothing from ${year}.`,
@@ -169,8 +178,7 @@ export function Folders({ year }: { year: number }) {
     await count(await more.catch(() => []));
   }
 
-  const busy =
-    state.at === "looking" || state.at === "counting" || (state.at === "ready" && state.sending);
+  const busy = state.at === "looking" || state.at === "counting";
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the button inside does the same job.
@@ -198,62 +206,17 @@ export function Folders({ year }: { year: number }) {
           void count(more);
         }}
       />
-      {state.at === "ready" && (
-        <section className="receipt">
-          <h3>This is everything that will be sent</h3>
-          <ul>
-            {receipt(state.sessions).map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-          {state.phrase && (
-            <p>
-              Your go-to line was “{state.phrase.phrase}”, {state.phrase.times} times. That stays
-              here. Only this page knows.
-            </p>
-          )}
-          {state.unread.length > 0 && (
-            <p role="status">
-              {state.unread.length === 1 ? "One file" : `${state.unread.length} files`} changed
-              after you chose the folder, so your browser wouldn't read{" "}
-              {state.unread.length === 1 ? "it" : "them"}. To add{" "}
-              {state.unread.length === 1 ? "it" : "them"}, quit the app and choose the folder again.
-            </p>
-          )}
-          <details>
-            <summary>See the exact numbers</summary>
-            <pre>{JSON.stringify(state.sessions.slice(0, 20), null, 2)}</pre>
-            {state.sessions.length > 20 && (
-              <p className="fine">These are the first 20 of {state.sessions.length} records.</p>
-            )}
-          </details>
-          <button
-            type="button"
-            className="button"
-            disabled={state.sending}
-            onClick={async () => {
-              setState({ ...state, sending: true, problem: undefined });
-              try {
-                await send(state.sessions, year);
-                setState({ at: "sent" });
-                router.push("/me/story");
-              } catch (error) {
-                setState({
-                  ...state,
-                  sending: false,
-                  problem: error instanceof Error ? error.message : "That didn't work. Try again.",
-                });
-              }
-            }}
-          >
-            {state.sending ? "Sending…" : "Send these numbers"}
-          </button>
-          {state.problem && <p role="alert">{state.problem}</p>}
+      {state.at === "ready" && ready(state.counted)}
+      {state.at === "choosing" && (
+        <section className="home-folder">
+          <h3>Drop your home folder here</h3>
+          <p>{HOME[computer]}</p>
         </section>
       )}
-      {(state.at === "choosing" || state.at === "ready") && (
-        <section className="folder">
-          <h3>{state.at === "ready" ? "Use another app too?" : "Which app do you use?"}</h3>
+      {state.at === "choosing" && state.problem && <p role="alert">{state.problem}</p>}
+      {!busy && (
+        <details className="folder">
+          <summary>{state.at === "ready" ? "Add another app" : "Or pick one app's folder"}</summary>
           <div className="actions">
             {apps.map((one) => (
               <button
@@ -301,15 +264,13 @@ export function Folders({ year }: { year: number }) {
               </ol>
               <p className="fine">
                 Your browser may call this an upload. It isn't one: the page reads the folder on
-                your computer, and nothing is sent until you press Send. You can also drop the
-                folder here.
+                your computer. You can also drop the folder here.
               </p>
               {note && <p className="fine">{note}</p>}
             </>
           )}
-        </section>
+        </details>
       )}
-      {state.at === "choosing" && state.problem && <p role="alert">{state.problem}</p>}
       {state.at === "looking" && <p role="status">Looking through the folder…</p>}
       {state.at === "counting" && (
         <div role="status">
@@ -317,7 +278,6 @@ export function Folders({ year }: { year: number }) {
           <progress className="meter" max={100} value={state.percent} />
         </div>
       )}
-      {state.at === "sent" && <p role="status">Sent. Here it comes…</p>}
     </div>
   );
 }

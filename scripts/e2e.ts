@@ -1,5 +1,5 @@
 /**
- * Walks the whole product as people who never open a terminal: sign in, pick a folder, send, watch, share, delete.
+ * Walks the whole product: drop a folder, watch, sign in, save, share, delete.
  * Everything is local and invented. Run `bun run build` first, then `bun scripts/e2e.ts`.
  */
 import { Database } from "bun:sqlite";
@@ -227,10 +227,8 @@ const signIn = async (page: Page) => {
   await page.waitForURL("**/me");
 };
 
-/** The folder picker is tucked away wherever the one-press way works. */
 const byHand = async (page: Page) => {
-  await page.getByText("Pick a folder instead").click();
-  await page.locator(".drop").waitFor();
+  await page.getByText("Or pick one app's folder").click();
 };
 
 try {
@@ -282,7 +280,6 @@ try {
   const { rows } = await db.query(
     "select count(*)::int as n, count(coalesce(access_token, refresh_token, id_token))::int as keys from account",
   );
-  await db.end();
   check("the sign-in provider's keys aren't kept", rows[0].n === 1 && rows[0].keys === 0);
   // Every upload the page makes, to compare with what's on disk.
   const sent: string[] = [];
@@ -306,7 +303,7 @@ try {
 
   await byHand(ann);
   await pick(ann, shots);
-  await ann.getByText("There are no chats in that folder").waitFor();
+  await ann.getByText("There are no chats in there").waitFor();
   check("the wrong folder says so", sent.length === 0);
   await pick(ann, code);
   await receipt.getByText("20 sessions").waitFor();
@@ -414,35 +411,78 @@ try {
       (await bob.getByRole("button", { name: /leaderboard/i }).count()) === 0,
   );
 
-  // Cat opens an agent instead. The agent runs the line it was handed, on a computer with every app.
+  /** What signing in with GitHub would have written down for the newest person. */
+  const onGitHub = async (login: string) => {
+    await db.query(
+      `insert into account (id, account_id, provider_id, user_id, login, github)
+       select $1, $1, 'github', id, $1, $2 from "user" where name = $3`,
+      [
+        login,
+        JSON.stringify({
+          contributions: 2_000,
+          streak: { days: 9, first: "2026-04-01", last: "2026-04-09" },
+          daysOff: 120,
+          features: 30,
+          fixes: 45,
+        }),
+        person.name,
+      ],
+    );
+  };
+
+  // Dan drops his whole home folder before he has an account.
+  person = { sub: "dan", name: "Dan Example" };
+  const dan = await (
+    await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.7" } })
+  ).newPage();
+  const saved: string[] = [];
+  dan.on("request", (request) => {
+    if (request.method() === "POST") saved.push(request.url());
+  });
+  await dan.goto(SITE);
+  const bare = join(root, "bare");
+  mkdirSync(join(bare, "Library"), { recursive: true });
+  await dropFolder(dan, bare);
+  await dan.getByText("There are no chats in there").waitFor();
+  check("a home folder without chats says so", true);
+  await dropFolder(dan, home);
+  await dan.locator(".whole .player").waitFor();
+  await dan.waitForTimeout(3_000);
+  await dan.screenshot({ path: join(shots, "signed-out.png") });
+  check("dropping a home folder plays a story, signed out and with nothing sent", !saved.length);
+  await dan.getByRole("button", { name: "Close story" }).click();
+  await dan.getByText("What saving sends").click();
+  await dan.getByText("44 sessions").waitFor();
+  check("it found every app", true);
+  await dan.screenshot({ path: join(shots, "ready.png"), fullPage: true });
+  await dan.getByRole("button", { name: "Save with ChatGPT" }).click();
+  await dan.waitForURL(`${SITE}/me/story`, { timeout: 15_000 });
+  check(
+    "saving it takes one sign-in",
+    saved.filter((url) => url.endsWith("/api/upload")).length === 1,
+  );
+  await dan.goto(`${SITE}/me`);
+  check("and the numbers are on the page", await dan.getByText("Lines reviewed").count());
+
+  // Cat uses the terminal instead, on a computer with every app.
   person = { sub: "cat", name: "Cat Example" };
   const cat = await (
     await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.8" } })
   ).newPage();
   await signIn(cat);
-  const claude = new URL(
-    (await cat
-      .getByRole("link", { name: "Open Claude" })
-      .and(cat.locator("[href]"))
-      .getAttribute("href")) ?? "",
-  );
-  const line = /curl .+/.exec(claude.searchParams.get("q") ?? "")?.[0] ?? "";
-  const asked = await cat.getByRole("link", { name: "Open Codex" }).getAttribute("href");
-  check(
-    "both apps open with the same command typed",
-    claude.href.startsWith("claude://code/new?q=") &&
-      asked?.startsWith("codex://new?prompt=") &&
-      line.startsWith(`curl -fsSL ${SITE}/count | sh -s `) &&
-      new URL(asked).searchParams.get("prompt")?.includes(line),
-  );
-  await cat.screenshot({ path: join(shots, "launch.png"), fullPage: true });
+  await cat.getByText("Rather use a terminal?").click();
+  const command = cat.getByText(/^curl .* sh -s \w+$/);
+  await command.waitFor();
+  const line = (await command.textContent()) ?? "";
+  check("the terminal line is ready", line.startsWith(`curl -fsSL ${SITE}/count | sh -s `));
+  await cat.screenshot({ path: join(shots, "terminal.png"), fullPage: true });
   // Not `run`, which would hold up the sign-in provider this process is standing in for.
   const counting = Bun.spawn(["sh", "-c", `${line} 2>&1`], {
     env: { PATH: process.env.PATH, HOME: home, TZ: "UTC" },
   });
   const counter = await new Response(counting.stdout).text();
   await cat.waitForURL(`${SITE}/me/story`, { timeout: 15_000 });
-  check("one command counts every app, and the page starts the story itself", true);
+  check("one line counts every app, and the page starts the story itself", true);
   check(
     "the counter says whose page it is and what it sent",
     /Cat Example's page/.test(counter) && /44 sessions/.test(counter),
@@ -460,18 +500,36 @@ try {
   );
 
   // Four sign-ins this quickly from one address would be refused, so the phone gets its own.
+  person = { sub: "eve", name: "Eve Example" };
   const phone = await (
     await browser.newContext({
       ...devices["iPhone 15"],
       extraHTTPHeaders: { "x-forwarded-for": "203.0.113.9" },
     })
   ).newPage();
+  await phone.goto(SITE);
+  check(
+    "a phone starts from GitHub and never asks for a folder",
+    (await phone.getByText("Start with your year on GitHub").count()) === 1 &&
+      (await phone.locator(".drop").count()) === 0,
+  );
   await signIn(phone);
   check(
-    "a phone says to use the computer",
+    "a phone says where the chats are",
     await phone.getByText("Your chats are on your computer, not your phone").count(),
   );
+  await onGitHub("eve-gh");
+  await phone.goto(`${SITE}/me/story`);
+  await phone
+    .getByRole("heading", { name: "Your longest GitHub streak" })
+    .waitFor({ state: "attached" });
+  check("a year on GitHub is a story on a phone", true);
+  await phone.waitForTimeout(3_000);
+  await phone.screenshot({ path: join(shots, "phone-story.png") });
+  await phone.goto(`${SITE}/me`);
+  await phone.screenshot({ path: join(shots, "phone-me.png"), fullPage: true });
 
+  person = { sub: "fay", name: "Fay Example" };
   const mac = await webkit.launch();
   const safari = await (
     await mac.newContext({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.10" } })
@@ -493,6 +551,10 @@ try {
     await stranger.goto(`${SITE}/leaderboard`);
     return stranger.locator(".leaderboard li", { hasText: "Ann Example" }).count();
   };
+  person = { sub: "ann", name: "Ann Example" };
+  await onGitHub("ann-gh");
+  await ann.reload();
+  await ann.screenshot({ path: join(shots, "me-github.png"), fullPage: true });
   check("nobody is on the leaderboard without asking", (await onBoard()) === 0);
   await ann.getByRole("button", { name: "Put me on the leaderboard" }).click();
   await ann.getByRole("button", { name: "Take me off" }).waitFor();
@@ -516,6 +578,7 @@ try {
     (await ann.getByRole("link", { name: /play it/i }).count()) === 0,
   );
   check(`no page errors ${problems.join("; ")}`, problems.length === 0);
+  await db.end();
   await browser.close();
   oidc.stop(true);
 } finally {

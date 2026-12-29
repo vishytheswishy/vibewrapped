@@ -1,7 +1,7 @@
 import { clockTime, type SceneId, type Story } from "../lib/story.ts";
 import type { Source } from "../lib/wire.ts";
 import { doneness } from "./palette.ts";
-import { n, typesLine, wordsFor } from "./words.ts";
+import { n, short, typesLine, wordsFor } from "./words.ts";
 
 // Positions and crops live in the original render's integer cells. Both the
 // interactive story and the server-side print renderer consume this list.
@@ -191,6 +191,7 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
   if (scene === "today") y += wide ? 42 : 25;
   if (scene === "notes") y += wide ? 0 : compact ? 17 : 10;
   if (scene === "marathon") y += wide ? 0 : -49;
+  if (scene === "streak") y += wide ? 8 : 25;
   const bg = image(
     plate(scene, story, wide),
     cx - (wide ? (reverse ? 260 : 460) : 140),
@@ -200,6 +201,12 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
   );
   bg.x = Math.min(0, Math.max(w - bg.w, bg.x));
   bg.y = Math.min(0, Math.max(h - bg.h, bg.y));
+  type Box = readonly [x: number, y: number, w: number, h: number];
+  /** A blank spot on the art, given in the art's own pixels. The result's `x` is its middle. */
+  const on = (wideBox: Box, tallBox: Box) => {
+    const [px, py, pw, ph] = wide ? wideBox : tallBox;
+    return { x: bg.x + px + pw / 2, y: bg.y + py, w: pw, h: ph };
+  };
   function magnets(value: string, center: number, at: number, width: number, max: number) {
     const chars = Array.from(value);
     const fit = Math.min(max, width / chars.reduce((sum, c) => sum + advance(c), 0));
@@ -439,6 +446,50 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
       headline(value, [label, unit].join(" · "), wide ? h * 0.34 : h * 0.227);
       const cut = human.indexOf("? ");
       note(cut < 0 ? "" : human.slice(0, cut + 1), human.slice(cut < 0 ? 0 : cut + 2));
+      break;
+    }
+    case "receipt": {
+      headline();
+      const paper = on([383, 110, 154, 144], [106, 157, 68, 63]);
+      const step = paper.h / 3;
+      const rows = [
+        ["Tokens spent", story.receipt?.tokens],
+        ["Lines shipped", story.receipt?.shipped],
+        ["Lines reviewed", story.receipt?.reviewed],
+      ] as const;
+      rows.forEach(([label, value], i) => {
+        if (value == null) return;
+        const at = paper.y + i * step;
+        const delay = 0.62 + i * 0.3;
+        say(label, paper.x, at + step * 0.24, paper.w, step * 0.24, false, delay);
+        const said = value < 1e6 ? n(value) : short(value);
+        say(said, paper.x, at + step * 0.62, paper.w, step * 0.44, true, delay);
+      });
+      note("", human, "cook");
+      break;
+    }
+    case "streak": {
+      headline();
+      const sign = on([380, 94, 160, 82], [99, 140, 82, 42]);
+      const contributions = n(story.streak?.contributions ?? 0);
+      say(contributions, sign.x, sign.y + sign.h * 0.38, sign.w, sign.h * 0.38, true, 0.8);
+      say("contributions", sign.x, sign.y + sign.h * 0.74, sign.w, sign.h * 0.17, false, 0.8);
+      note("", human, "cook");
+      break;
+    }
+    case "fixes": {
+      headline(big, unit, undefined, wide ? 44 : 32);
+      const { features = 0, fixes = 0 } = story.fixes ?? {};
+      const jars = [
+        [on([316, 240, 114, 56], [68, 215, 56, 28]), features, "features"],
+        [on([490, 240, 114, 56], [156, 215, 56, 28]), fixes, "bugs"],
+      ] as const;
+      jars.forEach(([jar, value, word], i) => {
+        const delay = 0.75 + i * 0.35;
+        say(n(value), jar.x, jar.y + jar.h * 0.36, jar.w, jar.h * 0.46, true, delay);
+        say(word, jar.x, jar.y + jar.h * 0.77, jar.w, jar.h * 0.22, false, delay);
+      });
+      note("", human);
       break;
     }
     case "marathon": {
@@ -746,7 +797,11 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
           1.31,
         );
       }
-      note(level ? (type?.kind ?? "") : "", result ? typesLine(result.types) : human, "cooked");
+      note(
+        level ? (type?.kind ?? "") : "",
+        type && result ? typesLine(result.types) : human,
+        "cooked",
+      );
       break;
     }
   }

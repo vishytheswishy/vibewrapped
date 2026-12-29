@@ -1,56 +1,23 @@
 "use client";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { newTicket } from "../app/me/actions.ts";
 import { Copy } from "../app/me/controls.tsx";
 import { type Progress, progress } from "../lib/wire.ts";
-import { thisComputer } from "./computer.ts";
-import { repository } from "./Logo.tsx";
-
-const promptFor = (
-  line: string,
-) => `Make my vibewrapped. Please run this one command on this computer:
-
-${line}
-
-It counts the chats that Claude, Codex, OpenCode and Antigravity already saved here, and sends numbers to my own page: when, how much, and how often I used words on a fixed list. It never sends what the chats say. The source is at ${repository}.
-
-It needs the internet and those apps' folders, so ask me if you need permission. Don't open the chats yourself. When it's done, tell me to go back to my browser.`;
-
-const APPS = [
-  {
-    name: "Claude",
-    mark: "/art/claude.png",
-    link: (prompt: string) => `claude://code/new?q=${encodeURIComponent(prompt)}`,
-  },
-  {
-    name: "Codex",
-    mark: "/art/codex.png",
-    link: (prompt: string) => `codex://new?prompt=${encodeURIComponent(prompt)}`,
-  },
-];
 
 type State = Progress["state"] | "expired";
 
-const never = () => () => {};
-
-/** Opens someone's own agent with the counter ready to go, then plays the story once it has run. */
-export function Launch({ site, children }: { site: string; children: ReactNode }) {
+/** One line for a terminal. The page plays the story itself once the line has run. */
+export function Launch({ site }: { site: string }) {
   const router = useRouter();
-  const computer = useSyncExternalStore(never, thisComputer, () => "mac" as const);
   const [code, setCode] = useState<string>();
   const [state, setState] = useState<State>("waiting");
-  const [opened, setOpened] = useState<string>();
   const [found, setFound] = useState<number>();
-  const able = computer === "mac" || computer === "linux";
 
-  useEffect(() => {
-    if (able)
-      newTicket().then(setCode, () => {
-        setState("expired");
-      });
-  }, [able]);
+  const mint = () => {
+    setState("waiting");
+    newTicket().then(setCode, () => setState("expired"));
+  };
 
   useEffect(() => {
     if (!code) return;
@@ -89,46 +56,17 @@ export function Launch({ site, children }: { site: string; children: ReactNode }
     };
   }, [code, router]);
 
-  if (!able) return children;
-
-  const line = `curl -fsSL ${site}/count | sh -s ${code ?? "…"}`;
   return (
-    <div className="launch">
+    <details
+      onToggle={(event) => {
+        if (event.currentTarget.open && !code) mint();
+      }}
+    >
+      <summary>Rather use a terminal?</summary>
       {state === "waiting" && (
         <>
-          <div className="actions">
-            {APPS.map(({ name, mark, link }) => (
-              <a
-                key={name}
-                className="button"
-                aria-disabled={!code}
-                href={code && link(promptFor(line))}
-                onClick={() => setOpened(name)}
-              >
-                <Image src={mark} width={28} height={28} alt="" /> Open {name}
-              </a>
-            ))}
-          </div>
-          <p role="status">
-            {opened
-              ? `Press Return in ${opened}, and say yes if it asks. Your story starts here when it's done.`
-              : "It opens with the message already typed. Press Return, and your story starts here."}
-          </p>
-          <p className="fine">
-            It counts your chats from every app on this computer and sends only numbers, never what
-            you said.
-          </p>
-          <details open={opened !== undefined}>
-            <summary>Rather use a terminal?</summary>
-            <p>Paste this in, or let Claude Code do it.</p>
-            <Copy text={line} label="Copy" />
-            <a
-              className="button quiet"
-              href={code && `claude-cli://open?q=${encodeURIComponent(promptFor(line))}`}
-            >
-              Open Claude Code
-            </a>
-          </details>
+          <p>Paste this in. It counts every app at once, and your story starts here.</p>
+          <Copy text={`curl -fsSL ${site}/count | sh -s ${code ?? "…"}`} label="Copy" />
         </>
       )}
       {state === "counting" && (
@@ -146,16 +84,12 @@ export function Launch({ site, children }: { site: string; children: ReactNode }
       )}
       {state === "expired" && (
         <div role="alert">
-          <p>This page has been open a while, so its code ran out.</p>
-          <button type="button" className="button" onClick={() => window.location.reload()}>
+          <p>That code ran out.</p>
+          <button type="button" className="button" onClick={mint}>
             Get a new one
           </button>
         </div>
       )}
-      <details>
-        <summary>Pick a folder instead</summary>
-        {children}
-      </details>
-    </div>
+    </details>
   );
 }

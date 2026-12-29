@@ -1,9 +1,9 @@
 /** Measures the panel in src/lib/legends.ts again. Usage: GH_TOKEN=… bun scripts/legends.ts */
-import { LEGENDS, TOO_BIG } from "../src/lib/legends.ts";
+import { LEGENDS, LEGENDS_FROM, LEGENDS_TO, TOO_BIG } from "../src/lib/legends.ts";
 import { reposOf, sizedCommitsIn } from "./github.ts";
 
-const from = "2024-11-24T00:00:00Z";
-const to = "2025-11-23T23:59:59Z";
+const from = `${LEGENDS_FROM}T00:00:00Z`;
+const to = `${LEGENDS_TO}T23:59:59Z`;
 
 for (const { login } of LEGENDS) {
   const { id, repos } = await reposOf(login, from, to);

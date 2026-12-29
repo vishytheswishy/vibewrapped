@@ -1,8 +1,9 @@
 /**
- * Prints each engineer's GitHub contributions this year for `src/lib/today.ts`, counted the
- * way their profile counts them. Needs GH_TOKEN.
+ * Prints each engineer's GitHub contributions for `src/lib/today.ts` and `src/lib/legends.ts`,
+ * counted the way their profile counts them. Needs GH_TOKEN.
  */
 import { z } from "zod";
+import { LEGENDS, LEGENDS_FROM, LEGENDS_TO } from "../src/lib/legends.ts";
 import { TODAY, TODAY_FROM, TODAY_TO } from "../src/lib/today.ts";
 import { ask } from "./github.ts";
 
@@ -35,5 +36,9 @@ async function contributions(login: string, from: number, to: number): Promise<n
   }
 }
 
-for (const { login } of TODAY)
-  console.log(login, await contributions(login, Date.parse(TODAY_FROM), Date.parse(TODAY_TO)));
+for (const [who, from, to] of [
+  [TODAY, TODAY_FROM, TODAY_TO],
+  [LEGENDS, LEGENDS_FROM, LEGENDS_TO],
+] as const)
+  for (const { login } of who)
+    console.log(from, login, await contributions(login, Date.parse(from), Date.parse(to)));

@@ -1,11 +1,14 @@
+import { headers } from "next/headers";
 import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties } from "react";
+import { providers, viewer } from "../lib/auth.ts";
 import { demoStory } from "../lib/demo.ts";
 import { YEAR } from "../lib/site.ts";
 import { onlyScenes } from "../lib/story.ts";
+import { computerOf } from "../ui/agent.ts";
 import { Credit, Logo, repository } from "../ui/Logo.tsx";
-import { SignIn } from "./sign-in.tsx";
+import { Start } from "./start.tsx";
 import { Toaster } from "./toaster.tsx";
 
 const sample = onlyScenes(demoStory(), ["time", "app", "books", "swarm", "cooked"]);
@@ -17,7 +20,8 @@ const APPS = [
   ["Antigravity", "antigravity"],
 ] as const;
 
-export default function Home() {
+export default async function Home() {
+  const guess = computerOf((await headers()).get("user-agent") ?? "");
   return (
     <main className="home">
       <header>
@@ -58,9 +62,14 @@ export default function Home() {
               ))}
             </span>
           </h2>
-          <p>Sign in, press one button and see how you fared. Nothing to install.</p>
           <div className="start">
-            <SignIn />
+            {(await viewer()) ? (
+              <Link className="button" href="/me/story">
+                See how you fared
+              </Link>
+            ) : (
+              <Start providers={providers} year={YEAR} guess={guess} />
+            )}
           </div>
         </div>
       </section>

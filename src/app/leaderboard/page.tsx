@@ -9,7 +9,7 @@ import { n } from "../../story/words.ts";
 
 export const metadata: Metadata = {
   title: "Leaderboard",
-  description: "The most cooked people on the internet, ranked by the code their agents wrote.",
+  description: "The most cooked people on the internet, ranked by GitHub contributions.",
 };
 
 export default async function LeaderboardPage() {
@@ -19,7 +19,8 @@ export default async function LeaderboardPage() {
     <main className="page board">
       <h1>Most cooked of {YEAR}</h1>
       <p>
-        Ranked by code. For scale, Linus Torvalds was {LINUS}% cooked in the year before Opus 4.5.
+        Ranked by GitHub contributions this year. For scale, Linus Torvalds was {LINUS}% cooked in
+        the year before Opus 4.5.
       </p>
       <p>
         <Link className="button" href="/me">
@@ -28,7 +29,7 @@ export default async function LeaderboardPage() {
       </p>
       {board.length === 0 && <p>Nobody's here yet. First place is free.</p>}
       <ol className="leaderboard">
-        {board.map(({ name, login, percent, kind, language, lines }, i) => (
+        {board.map(({ name, login, percent, kind, language, contributions }, i) => (
           <li key={`${login} ${name} ${percent}`}>
             <span className="rank">{i + 1}</span>
             <span className="name">
@@ -43,14 +44,14 @@ export default async function LeaderboardPage() {
             <strong className="percent">{n(percent)}%</strong>
             <span className="kind">{kind}</span>
             <span className="language">{language}</span>
-            <span className="pace">{n(lines)} lines a day</span>
+            <span className="pace">{n(contributions)} contributions</span>
           </li>
         ))}
       </ol>
       <p>
         <small>
-          Everyone here asked to be. Their number is every line their agents wrote, counted on their
-          own computer. So it's bragging, not proof. More lines isn't better code.
+          Everyone here asked to be. GitHub counted their contributions, private work included, the
+          last time they signed in. It counts commits, not whether they were any good.
         </small>
       </p>
     </main>

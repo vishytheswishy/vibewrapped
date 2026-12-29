@@ -24,6 +24,10 @@ export function receipt(sessions: SessionSample[]): string[] {
       "line",
     )} written: how many, never which`,
     "How many of those lines were in each public programming language",
+    `${count(
+      sum(({ commits }) => commits.features + commits.fixes + commits.other),
+      "commit",
+    )}: how many built something and how many fixed something`,
     "How many times you cut in, used plan mode, had approvals off or wrote a long prompt",
     `How often you used each of ${WORDS.length} everyday words and ${SWEARS.length} swears. No other word is sent`,
     `Your time zone, ${zone()}`,

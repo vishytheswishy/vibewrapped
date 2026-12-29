@@ -1,7 +1,6 @@
 /**
  * Counts the chats on this computer and sends the counts to one person's page.
- * `/count` downloads and runs this. Its answers may be read by an agent, so it never prints
- * anything out of a chat.
+ * `/count` downloads and runs this. It never prints anything out of a chat.
  */
 import { opened, type Step } from "../src/lib/wire.ts";
 import { logsHere } from "./disk.ts";

@@ -34,8 +34,12 @@ const patched = z.object({
   changes: z.record(z.string(), change),
 });
 
-/** Read only to tell a test from a commit. The command is the last part, after the shell. */
-const ran = z.object({ command: z.array(z.string()) });
+/** Read only to tell a test from a commit, and a fix from a feature. */
+const ran = z.object({
+  /** The command is the last part, after the shell. */
+  command: z.array(z.string()).transform((parts) => parts.at(-1) ?? ""),
+  exit_code: z.number().nullish(),
+});
 
 const linesIn = ({ type, unified_diff, content }: z.infer<typeof change>) =>
   unified_diff !== undefined
@@ -234,10 +238,9 @@ export class CodexReader {
             }
           } else if (!NOT_TOOLS.has(event.item.type)) {
             session.tool(event.item.type);
-            session.ends(
-              ms,
-              activityFor(toolFor(event.item.type), ran.safeParse(event.item).data?.command.at(-1)),
-            );
+            const { data: run } = ran.safeParse(event.item);
+            session.ends(ms, activityFor(toolFor(event.item.type), run?.command));
+            if (run?.exit_code === 0) session.committed(run.command);
             const { data: patch } = patched.safeParse(event.item);
             for (const [path, one] of Object.entries(patch?.changes ?? {}))
               session.wrote(linesIn(one), path);

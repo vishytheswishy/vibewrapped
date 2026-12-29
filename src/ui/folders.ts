@@ -37,12 +37,45 @@ async function walk(entry: FileSystemEntry): Promise<Found> {
   return found;
 }
 
+/** Where each app keeps its chats, from someone's home folder. `collector/disk.ts` knows the same places. */
+const PLACES = [
+  ".claude/projects",
+  ".config/claude/projects",
+  "Library/Application Support/Claude/local-agent-mode-sessions",
+  "AppData/Roaming/Claude/local-agent-mode-sessions",
+  ".codex/sessions",
+  ".codex/archived_sessions",
+  ".local/share/opencode",
+  ".gemini",
+];
+/** What tells a home folder without chats from any other folder. Nobody wants theirs searched. */
+const HOMELY = ["Library", "AppData", "Desktop", ".config"];
+
+const inside = (folder: FileSystemDirectoryEntry, paths: string[]): Promise<FileSystemEntry[]> =>
+  Promise.all(
+    paths.map(
+      (path) =>
+        new Promise<FileSystemEntry | null>((resolve) =>
+          folder.getDirectory(path, {}, resolve, () => resolve(null)),
+        ),
+    ),
+  ).then((found) => found.filter((entry) => entry !== null));
+
+/** Goes straight to the chats in a home folder, and never lists anything else in it. */
+async function chatsIn(entry: FileSystemEntry): Promise<Found> {
+  if (entry.isFile) return walk(entry);
+  const folder = entry as FileSystemDirectoryEntry;
+  const places = await inside(folder, PLACES);
+  if (places.length > 0) return (await Promise.all(places.map(walk))).flat();
+  return (await inside(folder, HOMELY)).length > 0 ? [] : walk(entry);
+}
+
 /** Call this straight from the drop: the browser forgets what was dropped right after. */
 export function dropped(data: DataTransfer): Promise<Found> {
   const entries = [...data.items]
     .map((item) => item.webkitGetAsEntry())
     .filter((entry) => entry !== null);
-  return Promise.all(entries.map(walk)).then((found) => found.flat());
+  return Promise.all(entries.map(chatsIn)).then((found) => found.flat());
 }
 
 /** Adds newly found logs, leaving out any already here from an overlapping folder. */

@@ -3,58 +3,76 @@
 Your year with coding agents, told as a series of stories, and how cooked you are at the end of it. Works with
 Codex, Claude Cowork, Claude Code, OpenCode and Antigravity.
 
-There's nothing to install. Sign in and press Open Claude or Open Codex. It opens with one message already typed: press
-Return, say yes if it asks, and your story starts in the browser.
+There's nothing to install and no account needed to watch. On a computer, drop your home folder on the page and your story
+plays. On a phone, sign in with GitHub and it starts from your year there.
+
+## Where the numbers come from
+
+| Source      | What it gives                                                           | Where it works     |
+| ----------- | ----------------------------------------------------------------------- | ------------------ |
+| Your chats  | Hours, tokens, spending, lines, words, night shifts, subagents, commits | Only your computer |
+| Your GitHub | Contributions, streak, days off, features and fixes, how cooked you are | Anywhere           |
+
+Both end up in one story, on every device you sign in on.
+
+GitHub tells us the size of your private work and nothing about it, so features and fixes there come from public commits.
+When your agents' own commits cover more, the story uses those instead. The two are never added up.
+
+Nothing asks an agent to do the counting, so there's no prompt to talk it into a better score. Someone who changes their own
+files or the counter can still fake what comes from their computer. They can't change GitHub's count, so that's the only one
+the percentage and the leaderboard use for people who sign in with it.
 
 ## What leaves your computer
 
-Only numbers. The message asks your agent to run one command, `curl -fsSL https://wrappedvibes.com/count | sh -s <code>`.
-That runs a [counter](collector/main.ts) on your computer that reads the chats your apps already saved, prints a receipt,
-and sends the counts to your page. The code works for an hour and only for adding numbers. The chats themselves are never
-uploaded, and your agent is asked not to open them.
+Nothing, until you save. The page looks only [where those apps keep their chats](src/ui/folders.ts), counts inside your
+browser tab, and shows what it would send. The chats themselves are never uploaded.
 
-The counter runs on Node 20 or newer. Without that, it downloads Bun into a temporary folder, checks it, and removes it
+Rather use a terminal? Your page has one line for it, `curl -fsSL https://wrappedvibes.com/count | sh -s <code>`. It runs the
+same [counter](collector/main.ts), sends the counts and prints a receipt. The code works for an hour and only for adding
+numbers. It runs on Node 20 or newer. Without that, it downloads Bun into a temporary folder, checks it, and removes it
 afterwards.
 
-You can also pick a folder yourself. Then the page counts inside your browser tab and sends nothing until you press Send.
-
-What it sends: session times, token counts by model, uses of tools in 12 fixed groups, seconds per activity, how many lines, which
-public programming languages those lines were in, how often you cut in, used plan mode, had approvals off or wrote a long prompt, and how often you used each word on
+What saving sends: session times, token counts by model, uses of tools in 12 fixed groups, seconds per activity, how many
+lines, which public programming languages those lines were in, how many commits built something, fixed something or did neither, how
+often you cut in, used plan mode, had approvals off or wrote a long prompt, and how often you used each word on
 [a fixed public list](src/lib/vocabulary.ts), swears included. Session IDs are hashed. Any model or tool that isn't on a list
 of public names is sent as "other", and lines in a language that isn't on the list are sent without one.
 
-Prompts, replies, code, commands, file paths, and branch and project names never leave.
+Prompts, replies, code, commands, commit messages, file paths, and branch and project names never leave.
 
 The server refuses any field it doesn't know. A story is private until its owner makes a link, the link shows only
 the cards they pick, and it stops working when they turn it off. Deleting an account deletes everything in it.
 
-Signing in with GitHub also reads your username and this year's contribution total. The sign-in keys are thrown away.
+Signing in with GitHub reads your username and the numbers in the table, once each time you sign in. The keys are thrown away.
 
 ## The leaderboard
 
-`/leaderboard` is public, and everyone on it asked to be. It ranks the percentage below, for people whose agents write
-code. Everyone counts their own logs on their own computer, so treat it
-as bragging and not as proof.
+`/leaderboard` is public, and everyone on it asked to be. It ranks people who sign in with GitHub by the percentage below.
+GitHub does the counting, private work included. It counts commits, not whether they were any good.
 
 ## How the percentage works
 
-100% cooked is as much code as the middle one of 17 known engineers added in the year before Opus 4.5. By the same count,
-Linus Torvalds is 20% cooked.
+100% cooked is 3,960 GitHub contributions in a year. That's the median of 17 well-known engineers from November 24, 2024 to
+November 23, 2025, the year up to the day before Claude Opus 4.5 came out. By the same count, Linus Torvalds is 71% cooked.
+Yours is this year's contributions, divided by that.
 
-The panel is 17 well-known engineers. For each, we counted lines added in public, non-merge commits on default
-branches from November 24, 2024 to November 23, 2025, the year up to the day before Claude Opus 4.5 came out. The
-median is 66,645 lines. Your percentage is the lines your agents added, divided by what that median comes to over
-the same number of days, with a minimum of 30.
-
-If your agents wrote fewer than 500 lines of code, the engineers sit this one out. Your percentage is then the hours
-your agents worked, against a 40-hour week over the same days.
+Without GitHub, it's the hours your agents worked, against a 40-hour week over the same days.
 
 It's a joke with real numbers, so know what it leaves out:
 
-- It sees only the panel's public work. Some of them already used AI that year.
-- Commits and edits over 2,000 added lines are skipped for everyone, because those are mostly generated or pasted.
-- Only an agent's edit tools count. Files it writes through the shell don't, so your lines are on the low side.
-- More lines isn't better code.
+- GitHub includes private work only for the engineers who chose to show it. Some of them already used AI that year.
+- It's a count of contributions, not of effort. More isn't better.
+
+## Tokens, lines and spending
+
+- **Lines reviewed** is the most you could have checked before they landed: the lines written with approvals on. We can't
+  see a review that happened later.
+- **The dollars** are what your tokens cost at each model's list price. A subscription costs far less.
+- **Top X%** compares your average month with 1,473 developers who track their spending on
+  [Viberank](https://www.viberank.app/data) (CC BY 4.0). They spend more than most people, and it's one figure across every
+  app, so read it as an estimate.
+- Lines come only from an agent's edit tools, and edits over 2,000 lines are skipped, because those are mostly generated or
+  pasted.
 
 ## The types
 
@@ -62,6 +80,7 @@ You can be several. Your card shows the three habits that stand out most, strong
 
 - **Slop Cannon:** a lot of code, sent with approvals off, and you hardly ever hit stop. That's what the logs show. We
   can't see whether someone reviewed it on GitHub later.
+- **Debugger:** nearly as many bugs fixed as features built, or more.
 - **Claude Abooser** (or Codex): you stop it and swear at it a lot.
 - **Tokenmaxxer, Agentmaxxer:** a lot of output, or a lot of subagents.
 - **Yapmaxxer:** a lot of your prompts run 40 words or more. Pastes over 1,000 characters don't count.
@@ -72,8 +91,8 @@ The rest are in [`src/lib/story.ts`](src/lib/story.ts).
 ## You against the metas
 
 The "you vs. the metas" card uses a second panel: 14 people building this year, up to December 27, 2026. If you signed in
-with GitHub it compares the contribution total on everyone's profile, which includes private work for people who show it.
-Otherwise it compares lines a day by the rules above. It has no part in your percentage.
+with GitHub it compares the contribution total on everyone's profile. Otherwise it compares the lines you added a day with
+what they added in public commits. It has no part in your percentage.
 
 `scripts/legends.ts`, `scripts/today.ts <folder>` and `scripts/contributions.ts` measure the panels again, with a
 `GH_TOKEN`. The other comparisons, such as books and work weeks, are in [`src/lib/human.ts`](src/lib/human.ts).
@@ -100,11 +119,10 @@ answered or how many tokens it used, so only its time, prompts, tools and lines 
 
 ## Browsers
 
-The one-press way works in any browser on a Mac or Linux. On Windows you pick the folder.
+Chrome and Edge read every app from one drop of your home folder. Safari skips the hidden folders that Cowork and Antigravity
+use, so the page sends those people to Chrome, or to the terminal line on a Mac or Linux.
 
-For picking a folder, Chrome and Edge read every app. Safari skips the hidden folders that Cowork and Antigravity use, so the page sends those
-people to Chrome. Phones can play and share a story but can't make one, because the chats are on your
-computer.
+A phone doesn't have your chats. It starts from GitHub, and shows the rest once you've added them from your computer.
 
 ## Run it
 
@@ -119,10 +137,10 @@ bun run dev
 
 `/demo` plays the whole story with invented data and needs no account.
 
-| Command                               | What it does                                                                                      |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `bun run check`                       | Lint, types and tests                                                                             |
-| `bun run build && bun scripts/e2e.ts` | Signs in, runs the counter, picks folders, sends, shares and deletes in a real browser, all local |
+| Command                               | What it does                                                                           |
+| ------------------------------------- | -------------------------------------------------------------------------------------- |
+| `bun run check`                       | Lint, types and tests                                                                  |
+| `bun run build && bun scripts/e2e.ts` | Drops folders, plays, signs in, saves, shares and deletes in a real browser, all local |
 
 Sign-in callback URLs are `<site>/api/auth/callback/github`, `/google` and `/chatgpt`. ChatGPT sign-in needs
 [OpenAI's approval](https://developers.openai.com/siwc/website). There is no Claude sign-in, because

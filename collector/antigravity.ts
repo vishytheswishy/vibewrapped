@@ -83,6 +83,7 @@ export class AntigravityReader {
       for (const call of calls) {
         session.tool(call.name);
         session.starts(ms, activityFor(toolFor(call.name), call.args.CommandLine));
+        session.committed(call.args.CommandLine ?? "");
         session.wrote(linesFrom(call.args), call.args.TargetFile ?? call.args.Path ?? "");
       }
     }

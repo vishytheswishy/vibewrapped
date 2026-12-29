@@ -9,6 +9,7 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import type { GitHubYear } from "../lib/github.ts";
 import type { Language } from "../lib/languages.ts";
 import type { SceneId } from "../lib/story.ts";
 import type { SessionSample, Source } from "../lib/wire.ts";
@@ -61,9 +62,9 @@ export const account = pgTable(
     refreshTokenExpiresAt: at("refresh_token_expires_at"),
     scope: text(),
     password: text(),
-    /** GitHub only: their username, and this year's contribution total from their profile. */
+    /** GitHub only: their username, and their year there as of the last time they signed in. */
     login: text(),
-    contributions: integer(),
+    github: jsonb().$type<GitHubYear>(),
     createdAt: created(),
     updatedAt: updated(),
   },
@@ -120,7 +121,7 @@ export const share = pgTable(
   (t) => [uniqueIndex().on(t.userId, t.year)],
 );
 
-/** Someone who chose to be on the public leaderboard, as of their last upload. */
+/** Someone who chose to be on the public leaderboard, as of their last sign-in or upload. */
 export const leader = pgTable(
   "leader",
   {
@@ -128,8 +129,6 @@ export const leader = pgTable(
     year: integer().notNull(),
     percent: integer().notNull(),
     kind: text().notNull(),
-    /** Lines added in an average day. */
-    lines: integer().notNull(),
     language: text().$type<Language>(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.year] }), index().on(t.year, t.percent)],

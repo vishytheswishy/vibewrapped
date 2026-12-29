@@ -45,6 +45,8 @@ const tool = z.object({
   metadata: z
     .object({
       exists: z.boolean().optional(),
+      /** What a shell command ended with. */
+      exit: z.number().nullish(),
       diff: z.string().optional(),
       files: z
         .array(
@@ -214,6 +216,8 @@ export class OpenCodeReader {
     if (start !== undefined) session.starts(start, activityFor(toolFor(name), state.input.command));
     if (end !== undefined) session.ends(end);
     for (const { lines, path } of changes(state)) session.wrote(lines, path);
+    if (state.status === "completed" && !state.metadata.exit)
+      session.committed(state.input.command ?? "");
   }
 
   async #old(database: Database, chats: Map<string, Chat>): Promise<void> {

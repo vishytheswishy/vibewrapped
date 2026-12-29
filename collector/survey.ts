@@ -1,6 +1,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import type { Activity } from "../src/lib/activities.ts";
+import { type Commits, commitsIn, noCommits } from "../src/lib/commits.ts";
 import { type Language, languageOf } from "../src/lib/languages.ts";
 import { TOO_BIG } from "../src/lib/legends.ts";
 import { modelFor, type Tool, toolFor } from "../src/lib/names.ts";
@@ -138,6 +139,7 @@ export class Session {
   readonly #tools = new Map<Tool, number>();
   #lines = 0;
   readonly #languages = new Map<Language, number>();
+  readonly #commits: Commits = noCommits();
   readonly #spoken: Spoken = { words: {}, swears: {} };
   #orders = 0;
   readonly #habits = { interruptions: 0, planned: 0, handsOff: 0, long: 0 };
@@ -200,6 +202,11 @@ export class Session {
     if (language) this.#languages.set(language, (this.#languages.get(language) ?? 0) + lines);
   }
 
+  /** A command that worked. Only what kind of commits it made is kept. */
+  committed(command: string): void {
+    for (const kind of commitsIn(command)) this.#commits[kind] += 1;
+  }
+
   spend(ms: number, rawModel: string, tokens: Tokens): void {
     const day = localDay(ms);
     const model = modelFor(rawModel);
@@ -244,6 +251,7 @@ export class Session {
       tools: Object.fromEntries(this.#tools),
       spent: secondsByActivity(moments),
       written: { lines: this.#lines, languages: Object.fromEntries(this.#languages) },
+      commits: { ...this.#commits },
       habits: { ...this.#habits },
       spoken: person ? this.#spoken : { words: {}, swears: {} },
     };

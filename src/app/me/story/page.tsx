@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { db } from "../../../db/index.ts";
 import { viewer } from "../../../lib/auth.ts";
@@ -18,6 +19,13 @@ export default async function MyStoryPage() {
   return (
     <Story
       story={story}
+      actions={
+        !story.time && (
+          <Link className="button" href="/me">
+            Add your chats
+          </Link>
+        )
+      }
       sharing={{
         year: YEAR,
         text:

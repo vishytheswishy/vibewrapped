@@ -6,22 +6,59 @@ import { db } from "../../db/index.ts";
 import { auth, providers, viewer } from "../../lib/auth.ts";
 import { SITE_URL, YEAR } from "../../lib/site.ts";
 import { isLeader, shareOf, storyOf } from "../../lib/store.ts";
-import { SCENE_NAMES, type SceneId, scenesIn } from "../../lib/story.ts";
-import { Folders } from "../../ui/Folders.tsx";
-import { Launch } from "../../ui/Launch.tsx";
+import { SCENE_NAMES, type SceneId, type Story, scenesIn } from "../../lib/story.ts";
+import { n, short, standing } from "../../story/words.ts";
+import { AddChats } from "../../ui/AddChats.tsx";
+import { computerOf } from "../../ui/agent.ts";
 import { ShareRow } from "../../ui/Share.tsx";
 import { postText } from "../../ui/share.ts";
 import { joinBoard, leaveBoard, removeNumbers, share, unshare } from "./actions.ts";
 import { Copy, DeleteAccount, LinkAccount, SignOut } from "./controls.tsx";
+import { Save } from "./save.tsx";
 
 export const metadata: Metadata = { title: "Your year", robots: { index: false } };
 
 /** Advice about someone's habits is for them, so it's left out until they add it. */
 const PRIVATE: SceneId[] = ["notes"];
 
-export default async function MePage() {
+/** The three numbers from the receipt card, and where the spending lands. */
+function Tally({ receipt }: { receipt: NonNullable<Story["receipt"]> }) {
+  const { tokens, shipped, reviewed, spend } = receipt;
+  return (
+    <>
+      <dl className="tally">
+        {(
+          [
+            ["Tokens spent", tokens],
+            ["Lines shipped", shipped],
+            ["Lines reviewed", reviewed],
+          ] as const
+        ).map(
+          ([label, value]) =>
+            value !== null && (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value < 1e6 ? n(value) : short(value)}</dd>
+              </div>
+            ),
+        )}
+      </dl>
+      {spend && <p>{standing(spend)}</p>}
+    </>
+  );
+}
+
+export default async function MePage({ searchParams }: PageProps<"/me">) {
   const person = await viewer();
   if (!person) redirect("/");
+  if ((await searchParams).save)
+    return (
+      <main className="page">
+        <h1>One second</h1>
+        <Save year={YEAR} />
+      </main>
+    );
+  const guess = computerOf((await headers()).get("user-agent") ?? "");
   const [story, link, onBoard, accounts] = await Promise.all([
     storyOf(db, person.id, YEAR),
     shareOf(db, person.id, YEAR),
@@ -45,6 +82,7 @@ export default async function MePage() {
               Download the poster
             </a>
           </div>
+          {story.receipt && <Tally receipt={story.receipt} />}
           <section id="sharing">
             <h2>Share it</h2>
             <ShareRow
@@ -91,13 +129,13 @@ export default async function MePage() {
               </div>
             </form>
           </section>
-          {story.cooked?.basis === "lines" && (
+          {story.cooked?.basis === "github" && (
             <section>
               <h2>Leaderboard</h2>
               <p>
                 {onBoard
                   ? "You're on the public leaderboard. It updates when you add more."
-                  : `Go up against everyone else, in public. It shows your name${linked.has("github") ? ", GitHub link" : ""}, how cooked you are, your type, your top language and your lines a day.`}{" "}
+                  : `Go up against everyone else, in public. It shows your name${linked.has("github") ? ", GitHub link" : ""}, how cooked you are, your type, your top language and your GitHub contributions.`}{" "}
                 <Link href="/leaderboard">See the leaderboard</Link>
               </p>
               <form action={onBoard ? leaveBoard : joinBoard}>
@@ -108,22 +146,19 @@ export default async function MePage() {
             </section>
           )}
           <section>
-            <h2>Add more</h2>
+            <h2>{story.time ? "Add more" : "Add your chats"}</h2>
             <p>
-              New chats since, or another computer? Run it again there. The same chat never counts
-              twice.
+              {story.time
+                ? "New chats since, or another computer? Do it again there. The same chat never counts twice."
+                : "So far this is only GitHub. Your agents' chats add your hours, tokens, words and type."}
             </p>
-            <Launch site={SITE_URL}>
-              <Folders year={YEAR} />
-            </Launch>
+            <AddChats year={YEAR} site={SITE_URL} guess={guess} />
           </section>
         </>
       ) : (
         <>
           <h1>Get your {YEAR}</h1>
-          <Launch site={SITE_URL}>
-            <Folders year={YEAR} />
-          </Launch>
+          <AddChats year={YEAR} site={SITE_URL} guess={guess} />
         </>
       )}
       <section>
@@ -136,7 +171,7 @@ export default async function MePage() {
               <LinkAccount key={provider.id} {...provider} />
             ))}
           <SignOut />
-          {story && (
+          {story?.time && (
             <form action={removeNumbers}>
               <button type="submit" className="button quiet">
                 Delete my numbers

@@ -49,12 +49,16 @@ export function Story({
   label,
   actions,
   sharing,
+  onClose,
   closeDemo,
 }: {
   story: Data;
   label?: string;
   actions?: ReactNode;
   sharing?: Sharing;
+  /** For a story that plays on top of a page. */
+  onClose?: () => void;
+  /** The same, for the short demo that loops. */
   closeDemo?: () => void;
 }) {
   const scenes = scenesIn(story);
@@ -77,7 +81,7 @@ export function Story({
     ? 3350
     : scene === "today"
       ? 12500
-      : scene === "main" || scene === "spent" || scene === "time" || scene === "books"
+      : ["main", "spent", "time", "books", "receipt"].includes(scene ?? "")
         ? 10500
         : 8200;
   const move = useCallback(
@@ -176,7 +180,8 @@ export function Story({
   const vars = {
     "--duration": `${duration}ms`,
   } as CSSProperties;
-  const Container = closeDemo ? "section" : "main";
+  const close = closeDemo ?? onClose;
+  const Container = close ? "section" : "main";
   return (
     <Container
       className={`player kitchen ${stopped ? "paused" : ""}`}
@@ -231,8 +236,12 @@ export function Story({
               <Icon name={paused ? "play" : "pause"} />
             </button>
           )}
-          {closeDemo ? (
-            <button type="button" aria-label="Close demo" onClick={closeDemo}>
+          {close ? (
+            <button
+              type="button"
+              aria-label={closeDemo ? "Close demo" : "Close story"}
+              onClick={close}
+            >
               <Icon name="close" />
             </button>
           ) : (
@@ -265,9 +274,11 @@ export function Story({
         {last && !closeDemo && (
           <div className="end-actions">
             {actions}
-            <Link className="button quiet" href="/leaderboard">
-              Leaderboard
-            </Link>
+            {!(actions && sharing) && (
+              <Link className="button quiet" href="/leaderboard">
+                Leaderboard
+              </Link>
+            )}
             {sharing && (
               <>
                 <a className="button" href={`/api/poster?card=${scene}`} download>

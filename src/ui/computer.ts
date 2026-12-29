@@ -1,9 +1,9 @@
-export type Computer = "mac" | "windows" | "linux" | "phone";
+import { useSyncExternalStore } from "react";
+import { type Computer, computerOf } from "./agent.ts";
 
-export function thisComputer(): Computer {
-  const agent = navigator.userAgent;
-  // An iPad says it's a Mac, but no Mac has a touch screen.
-  if (/iPhone|iPad|Android/i.test(agent) || (/Mac/.test(agent) && navigator.maxTouchPoints > 1))
-    return "phone";
-  return /Windows/.test(agent) ? "windows" : /Mac/.test(agent) ? "mac" : "linux";
-}
+const never = () => () => {};
+const here = () => computerOf(navigator.userAgent, navigator.maxTouchPoints);
+
+/** `guess` is what the server read from the request, so the first paint is already right. */
+export const useComputer = (guess: Computer): Computer =>
+  useSyncExternalStore(never, here, () => guess);

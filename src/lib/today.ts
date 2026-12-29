@@ -151,8 +151,8 @@ export const TODAY: readonly {
 ];
 
 export const TODAY_DAYS = (Date.parse(TODAY_TO) - Date.parse(TODAY_FROM)) / 86_400_000 + 1;
-/** With fewer than this, someone's work isn't on GitHub, so their lines say more. */
-const FEWEST_CONTRIBUTIONS = 100;
+/** With fewer than this, someone's work isn't on GitHub, so what their agents did says more. */
+export const FEWEST_CONTRIBUTIONS = 100;
 
 export interface Today {
   /** GitHub contributions this year, or lines added in an average day without them. */

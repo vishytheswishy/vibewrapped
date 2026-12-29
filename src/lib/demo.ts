@@ -1,4 +1,5 @@
 import type { Activity } from "./activities.ts";
+import { noCommits } from "./commits.ts";
 import type { Tool } from "./names.ts";
 import { type Story, tellStory } from "./story.ts";
 import type { SessionSample } from "./wire.ts";
@@ -98,6 +99,7 @@ export function demoSamples(): SessionSample[] {
           lines,
           languages: { TypeScript: Math.round(lines * 0.7), Rust: Math.round(lines * 0.1) },
         },
+        commits: { features: many(0.012), fixes: many(0.019), other: many(0.01) },
         habits: {
           interruptions: prompts.filter(() => roll() < (plans ? 0.02 : 0.05) * (late ? 1.7 : 1))
             .length,
@@ -136,6 +138,7 @@ export function demoSamples(): SessionSample[] {
           written: { lines: 0, languages: {} },
           tools: { Read: Math.round(between(4, 30)), Search: Math.round(between(2, 18)) },
           spent: {},
+          commits: noCommits(),
           habits: { interruptions: 0, planned: 0, handsOff: 0, long: 0 },
           spoken: { words: {}, swears: {} },
         });
@@ -150,5 +153,11 @@ export const demoStory = (): Story =>
     year: 2026,
     timeZone: "UTC",
     name: "Demo Goblin",
-    contributions: 6_120,
+    github: {
+      contributions: 6_120,
+      streak: { days: 34, first: "2026-10-20", last: "2026-11-22" },
+      daysOff: 88,
+      features: 0,
+      fixes: 0,
+    },
   }) as Story;

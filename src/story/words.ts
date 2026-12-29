@@ -8,7 +8,8 @@ import {
   warAndPeaces,
   workWeeks,
 } from "../lib/human.ts";
-import { LINUS } from "../lib/legends.ts";
+import { LEGEND_CONTRIBUTIONS, LINUS } from "../lib/legends.ts";
+import { type Spend, TRACKERS } from "../lib/spend.ts";
 import { clockTime, type SceneId, type Story, type Type } from "../lib/story.ts";
 import { SWEARS, WORDS } from "../lib/vocabulary.ts";
 
@@ -25,6 +26,7 @@ export const date = (day: string) =>
     month: "long",
     day: "numeric",
   });
+const dollars = (value: number) => `$${value < 10_000 ? n(value) : short(value)}`;
 export function length(seconds: number): string {
   const minutes = Math.max(1, Math.round(seconds / 60));
   const [h, m] = [Math.floor(minutes / 60), minutes % 60];
@@ -49,6 +51,14 @@ export const typesLine = ([first, second, third]: Type[]): string =>
   [first?.line, second && `With ${second.traits}.`, third && `Tends to ${third.tends}.`]
     .filter(Boolean)
     .join(" ");
+
+/** Where their spending lands among people who track theirs. */
+export const standing = ({ below }: Spend): string => {
+  const above = 100 - Math.round(below * 100);
+  return above <= 50
+    ? `Top ${above}% of Claude and Codex users who track it.`
+    : `Cheaper than ${above}% of Claude and Codex users who track it.`;
+};
 
 const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => Card } = {
   intro: ({ first }, { year }) => ({
@@ -95,6 +105,21 @@ const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => C
     human: `By hand? ${typing(output)} of full-time typing. Read by nobody.`,
     fine: `One book is 90,000 words. To write it all, your agents read ${short(fresh + cached)} tokens. That's War and Peace ${warAndPeaces(fresh + cached)}.`,
   }),
+  receipt: ({ tokens, spend, reviewed }) => ({
+    setup: "Your total",
+    big: short(tokens),
+    unit: spend ? `tokens, about ${dollars(spend.dollars)} at list price` : "tokens",
+    human: spend ? standing(spend) : "No refunds.",
+    fine: [
+      "Tokens are everything your agents read and wrote. Most of it is the same chat, read again and again.",
+      reviewed !== null &&
+        "Lines reviewed is the most you could have checked before they landed: the ones written with approvals on. We can’t see reviews that happened later, on GitHub.",
+      spend &&
+        `The dollars are what those tokens cost at each model’s list price. A subscription costs far less. The ranking is an estimate: your average month against ${n(TRACKERS)} developers on viberank.app (CC BY 4.0), who spend more than most. It covers all apps together.`,
+    ]
+      .filter(Boolean)
+      .join(" "),
+  }),
   marathon: ({ active, prompts, output, date: day }) => ({
     setup: "Your longest session",
     big: length(active),
@@ -139,6 +164,30 @@ const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => C
         : `${top[0] ? `Plus ${n(swears)} ${swears === 1 ? "swear" : "swears"}, m` : "M"}ostly “${favorite}”. It remembers.`,
     fine: `Counted on your computer across ${n(prompts)} prompts, from a fixed list of ${WORDS.length} everyday words and ${SWEARS.length} swears. No other word was sent. Prompts over 1,000 characters are left out, because those are mostly pasted.`,
   }),
+  streak: ({ days, first, last, off, contributions }) => ({
+    setup: "Your longest GitHub streak",
+    big: n(days),
+    unit: days === 1 ? "day" : "days in a row",
+    human:
+      off === 0
+        ? "Zero days off. The grass misses you."
+        : `${count(off, "day")} off this year. Touching grass, allegedly.`,
+    fine: `${days === 1 ? date(first) : `${date(first)} to ${date(last)}`}, from your GitHub calendar when you last signed in. It counts ${n(contributions)} contributions this year, private work included.`,
+  }),
+  fixes: ({ features, fixes, source }) => ({
+    setup: "Bugs fixed",
+    big: n(fixes),
+    unit: `vs. ${count(features, "feature")}`,
+    human:
+      fixes > features
+        ? "You ship bugs, then fix them. That’s a business model."
+        : "Features first. The bugs are next year’s problem.",
+    fine: `${
+      source === "chats"
+        ? "From the commits your agents made. Your computer sends only the counts, never the messages."
+        : "From your public commits on GitHub. It doesn’t show us the private ones."
+    } The first words of each message say whether it built or fixed something.`,
+  }),
   today: ({ measure, you, days, field, beaten }) => {
     // The two people you fall between. The field starts with the highest.
     const [ahead, behind] = [field[field.length - beaten - 1], field[field.length - beaten]];
@@ -166,15 +215,17 @@ const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => C
   }),
   cooked: ({ percent: cooked, basis, types }) => ({
     setup:
-      basis === "lines"
+      basis === "github"
         ? `Linus Torvalds: ${LINUS}% cooked. You:`
         : "A full-time job: 100% cooked. You:",
     big: `${n(cooked)}%`,
     unit: "cooked",
-    human: `${types[0]?.kind}. ${typesLine(types)}`,
+    human: types[0]
+      ? `${types[0].kind}. ${typesLine(types)}`
+      : "Your type is in your chats. Add them from your computer.",
     fine:
-      basis === "lines"
-        ? "100% is the middle of 17 known engineers, from Linus Torvalds to Mitchell Hashimoto, by lines they added on public GitHub in the year before Opus 4.5. It’s scaled to your time on record (at least 30 days). We leave out merges and changes over 2,000 lines. More lines isn’t better."
+      basis === "github"
+        ? `100% is ${n(LEGEND_CONTRIBUTIONS)} GitHub contributions, the middle of 17 known engineers, from Linus Torvalds to Mitchell Hashimoto, in the year before Opus 4.5. Yours is GitHub’s own count for this year when you last signed in. More isn’t better.`
         : "100% is a full-time job: 40 hours a week over your time on record (at least 30 days). Every agent’s hours count, so running several at once adds up. This measures time, not quality.",
   }),
 };

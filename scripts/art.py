@@ -1273,68 +1273,41 @@ def keyboard():
 
 
 def garden():
-    room("c5e1ff", "ffd3a3")
-    for i in range(-3, 4):
-        box(25, (i * 3, 3.68, 6), (0.115, 0.17, 12))
-    box(25, (0, 3.6, 4.04), (48, 0.35, 0.21))
-    box(25, (0, 3.5, 9.43), (48, 0.35, 0.21))
-    p = group((0.15, 0, 0), -13)
-    disk(7, (0, 0, 0.18), 2.38, 0.35, p, 0.15)
-    spin(
-        "ff8b56",
-        [
-            (0, 0.25),
-            (1.56, 0.25),
-            (2.03, 2.88),
-            (2.17, 2.89),
-            (2.18, 3.38),
-            (1.86, 3.41),
-            (1.82, 3.1),
-            (0, 3.1),
-        ],
-        p,
-    )
-    ring(11, (0, 0, 2.91), 2.12, 0.056, p)
-    disk(7, (0, 0, 3.17), 1.94, 0.12, p)
-    for i in range(14):
-        a = i * 2.4
-        x, y = math.cos(a), math.sin(a)
-        h = 3.85 + i * 0.29
-        r = 2.52 - i * 0.1
-        stem = rig(f"Stem{i}", (0.34 * x, 0.34 * y, 3.21), parent=p)
-        path(
-            1,
-            [
-                (0, 0, 0),
-                (r * x * 0.3, r * y * 0.3, (h - 3.2) * 0.67),
-                (r * x, r * y, h - 3.21),
-            ],
-            0.049,
-            stem,
-        )
-        leaf = group((r * x, r * y, h - 3.21), parent=stem)
-        leaf.rotation_euler.z = a - math.pi / 2
-        leaf.rotation_euler.x = 0.3 + i * 0.052
-        for sign in [-1, 1]:
-            for k in range(4):
-                l = ball(
-                    [1, 2, 3, 2][i % 4],
-                    (sign * 0.32, 0.39 * k - 0.48, 0.04),
-                    (0.65 - 0.06 * k, 0.34, 0.13),
-                    leaf,
-                )
-                l.rotation_euler.z = 0.46 * sign
-        path(4, [(0, -0.55, 0.16), (0, 0.89, 0.16)], 0.038, leaf)
-    for i in range(3):
-        x, z = [(-1.7, 6.75), (0.24, 8.46), (2, 7.53)][i]
-        path(1, [(0, 0, 3.2), (x * 0.64, 0.02, z * 0.77), (x, 0.01, z)], 0.064, p)
-        daisy((x, -0.14, z), 1.77, p)
-    can = group((-3.71, -0.65, 0.04), 14)
-    disk(13, (0, 0, 0.91), 1, 1.8, can, 0.18)
-    disk(12, (0, 0, 1.78), 0.77, 0.12, can)
-    ring(13, (0.89, 0, 1.16), 0.76, 0.14, can, True)
-    path(13, [(-0.67, 0, 0.23), (-2.16, 0, 2.12)], 0.21, can)
-    disk(12, (-2.2, 0, 2.2), 0.45, 0.31, can).rotation_euler.y = -0.65
+    room("c5e1ff", "ffca93", depth=6)
+    box(7, (0, 0, 0.85), (13.35, 7.72, 1.63), 0.21)
+    box(9, (0, -3.81, 0.9), (13.32, 0.29, 1.34), 0.12)
+    for x in (-6.24, 6.24):
+        for z in (0.52, 1.25):
+            disk(7, (x, -3.96, z), 0.095, 0.08, front=True)
+    for side in (-1, 1):
+        box(9, (0, side * 3.79, 1.66), (13.6, 0.51, 0.38), 0.09)
+        box(9, (side * 6.56, 0, 1.66), (0.48, 7.27, 0.38), 0.09)
+    box("63352d", (0, 0, 1.64), (12.76, 7.22, 0.14))
+    levels = ["212013132", "331221233", "123312112", "212133232", "332212133"]
+    rng = random.Random(28)
+    for row, line in enumerate(levels):
+        for col, digit in enumerate(line):
+            level = int(digit)
+            x, y = (col - 4) * 1.39, (row - 2) * 1.39
+            h = (0.22, 0.38, 0.67, 0.99)[level]
+            box([7, 4, 3, 1][level], (x, y, 1.7 + h / 2), (1.3, 1.3, h), 0.085)
+            if level:
+                tuft = rig(f"Grass{row}{col}", (x, y, 1.7 + h - 0.05))
+                for j in range(level * 3):
+                    blade = ball(
+                        [2, 4, 2, 3][level],
+                        (rng.uniform(-0.45, 0.45), rng.uniform(-0.45, 0.45), h * 0.17),
+                        (0.074, 0.085, h * rng.uniform(0.27, 0.56)),
+                        tuft,
+                    )
+                    blade.rotation_euler.y = rng.uniform(-0.74, 0.74)
+    box(7, (0, 2.83, 4.27), (0.63, 0.42, 4.36), 0.07)
+    sign = group((0, 2.48, 6.32))
+    sign.rotation_euler.x = -math.radians(31)
+    box(7, (0, 0, 0), (7.4, 0.53, 3.62), 0.21, sign)
+    box("ffda92", (0, -0.26, 0), (7.17, 0.26, 3.39), 0.12, sign)
+    for x in (-3.24, 3.24):
+        disk(7, (x, -0.4, 0), 0.125, 0.074, sign, front=True)
 
 
 def expose(kind, phone, scale, z, pitch):
@@ -1673,7 +1646,174 @@ def strips():
             png(typ + str(i), a)
 
 
+def beetle(pos, angle, c, p):
+    bug = group(pos, parent=p)
+    bug.rotation_euler.y = angle
+    for side in (-1, 1):
+        for j in (-1, 0, 1):
+            path(
+                0,
+                [
+                    (0, 0, 0),
+                    (side * 0.54, 0, j * 0.39),
+                    (side * 0.65, 0, j * 0.55 - 0.11),
+                ],
+                0.047,
+                bug,
+            )
+        path(0, [(0, 0, 0.48), (side * 0.29, 0, 0.88)], 0.033, bug)
+        ball(0, (side * 0.29, 0, 0.88), (0.075,) * 3, bug)
+    ball(0, (0, 0, 0.43), (0.32, 0.25, 0.31), bug)
+    ball(0, (0, 0, -0.1), (0.49, 0.32, 0.57), bug)
+    for side in (-1, 1):
+        ball(c, (side * 0.23, -0.15, -0.12), (0.21, 0.24, 0.47), bug)
+        for z in (-0.31, 0.04):
+            ball(0, (side * 0.24, -0.38, z), (0.084,) * 3, bug)
+
+
+def fixes():
+    room("dbcefa", "ffc78d")
+    box(7, (0, 0, 0.48), (16.2, 5.6, 0.78), 0.19)
+    box(9, (0, 0, 0.87), (16.4, 5.7, 0.44), 0.14)
+    for side, lid in [(-1, 16), (1, 19)]:
+        p = group((side * 3.62, 0, 1.09))
+        # Tint the glass without refracting the toys or their silhouettes.
+        glass = spin(
+            "b6e0f4",
+            [
+                (0, 0),
+                (2.42, 0),
+                (2.68, 0.15),
+                (2.77, 0.44),
+                (2.77, 5.97),
+                (2.68, 6.27),
+                (2.28, 6.68),
+                (2.28, 7.1),
+                (0, 7.1),
+            ],
+            p,
+        )
+        glass.visible_shadow = False
+        back = box(21, (0, 1.34, 3.52), (5.22, 0.32, 6.11), 0.15, p)
+        back.visible_shadow = False
+        mat = glass.data.materials[0]
+        nodes = mat.node_tree.nodes
+        if not nodes.get("Transparent BSDF"):
+            clear = nodes.new("ShaderNodeBsdfTransparent")
+            clear.inputs[0].default_value = (0.86, 0.97, 1, 1)
+            mix = nodes.new("ShaderNodeMixShader")
+            mix.inputs[0].default_value = 0.94
+            links = mat.node_tree.links
+            links.new(nodes["Principled BSDF"].outputs[0], mix.inputs[1])
+            links.new(clear.outputs[0], mix.inputs[2])
+            links.new(mix.outputs[0], nodes["Material Output"].inputs[0])
+        disk(20, (0, 0, 0.22), 2.73, 0.42, p, 0.2)
+        for z, r in [(0.45, 2.7), (6.87, 2.31)]:
+            ring(21, (0, 0, z), r, 0.1, p)
+        for x in (-2.68, 2.68):
+            path(
+                20, [(x, -0.55, 0.45), (x, -0.55, 6), (x * 0.84, -0.55, 6.68)], 0.09, p
+            )
+        for z, h in [(5.18, 0.85), (4.02, 0.16)]:
+            ball(25, (-2.39, -1.43, z), (0.12, 0.11, h), p)
+        disk(lid, (0, 0, 7.37), 2.58, 0.81, p, 0.19)
+        ring(25, (0, 0, 7.12), 2.56, 0.048, p)
+        for i in range(23):
+            a = math.pi * i / 22
+            path(
+                lid,
+                [(2.57 * math.cos(a), -2.57 * math.sin(a), z) for z in (7.27, 7.59)],
+                0.051,
+                p,
+            )
+        label = group((0, -2.81, 2.19), parent=p)
+        label.rotation_euler.x = -math.radians(8)
+        box(lid, (0, 0, 0), (5.37, 0.29, 2.84), 0.14, label)
+        box(15, (0, -0.16, 0), (5.13, 0.12, 2.61), 0.06, label)
+        if side < 0:
+            for x, y, z, c, angle in [
+                (-1, 0, 3.7, 19, -0.36),
+                (1.12, 0, 3.54, 3, 0.4),
+                (-1.03, -0.45, 5.21, 13, 0.45),
+                (1.05, -0.24, 5.06, 8, -0.25),
+                (0, 0.62, 6.21, 2, 0.09),
+            ]:
+                brick = group((x, y, z), 15 if x < 0 else -19, p)
+                brick.rotation_euler.y = angle
+                box(c, (0, 0, 0), (1.98, 1.44, 1.11), 0.09, brick)
+                for dx in (-0.5, 0.5):
+                    disk(c, (dx, 0, 0.66), 0.34, 0.27, brick)
+        else:
+            beetle((-1.26, -0.96, 4.04), -0.48, 8, p)
+            beetle((0.91, -1.1, 4.17), 0.62, 2, p)
+            beetle((-0.78, -1.39, 5.61), 0.87, 19, p)
+            beetle((1.29, -1.39, 5.72), -0.56, 16, p)
+    duck = rig("Duck", (0.18, -3.11, 1.07), -50)
+    duck.scale = (0.79,) * 3
+    ball(13, (0, 0, 0.63), (0.88, 1.06, 0.65), duck)
+    ball(13, (0, -0.48, 1.44), (0.74,) * 3, duck)
+    ball(13, (0, 0.95, 0.97), (0.36, 0.53, 0.29), duck).rotation_euler.x = 0.5
+    ball(12, (0.75, 0.08, 0.65), (0.19, 0.67, 0.33), duck)
+    ball(0, (0.45, -1.01, 1.57), (0.12,) * 3, duck)
+    ball(8, (0, -1.21, 1.29), (0.54, 0.48, 0.16), duck)
+
+
+def receipt():
+    room("ffd1dc", "ffbc84")
+    for x in (-3.3, 3.3):
+        box(0, (x, 0, 0.22), (1.12, 4, 0.44), 0.16)
+    box(1, (0, 0, 0.81), (8.7, 5.1, 1.15), 0.38)
+    box("74ceb0", (0, 0, 1.66), (8.8, 5.2, 1.56), 0.44)
+    box(1, (0, -2.59, 1.44), (7.85, 0.1, 0.65), 0.05)
+    box(4, (0, -2.65, 1.44), (7.63, 0.1, 0.52), 0.05)
+    box(0, (0, -2.74, 1.53), (2.41, 0.21, 0.23), 0.1)
+    panel = group((0, -1.29, 2.59))
+    panel.rotation_euler.x = 0.38
+    box("74ceb0", (0, 0, 0), (8.65, 2.53, 1.18), 0.28, panel)
+    box(1, (0, 0, 0.59), (7.7, 1.93, 0.15), 0.07, panel)
+    for j in range(2):
+        for i in range(9):
+            c = (13, 8)[j] if i == 8 else 20 if i < 2 else 25
+            box(
+                c,
+                ((i - 4) * 0.83, j * 0.85 - 0.42, 0.77),
+                (0.71, 0.71, 0.43),
+                0.11,
+                panel,
+            )
+    box("8edcbc", (0, 1, 3.04), (8.64, 2.85, 2.98), 0.56)
+    box(1, (0, 0.91, 4.51), (7.36, 0.87, 0.16), 0.08)
+    box(0, (0, 0.91, 4.58), (7.05, 0.51, 0.12), 0.06)
+    for x in (-4.42, 4.42):
+        knob = disk(0, (x, 1, 3.81), 0.55, 0.51)
+        knob.rotation_euler.y = math.pi / 2
+    roll = rig("Receipt", (0, 0.91, 4.56))
+    roll.rotation_euler.x = -math.radians(12)
+    box(25, (0, 0, 3.72), (6.58, 0.06, 7.48), 0.02, roll)
+    for x in (-3.05, 3.05):
+        for j in range(19):
+            disk(26, (x, -0.032, j * 0.39 + 0.25), 0.075, 0.01, roll, 0, True)
+    # Bend the paper over the top, with the loose lip curling toward us.
+    curl = rig("Curl", (0, 0, 7.44), parent=roll)
+    for i in range(32):
+        a = (i + 0.5) * math.pi / 32
+        strip = box(
+            25,
+            (0, 0.65 * (math.cos(a) - 1), 0.65 * math.sin(a)),
+            (6.58, 0.066, 0.071),
+            0,
+            curl,
+        )
+        strip.rotation_euler.x = a
+    box(25, (0, -1.3, -0.27), (6.58, 0.06, 0.56), 0.02, curl)
+    for i in range(23):
+        tooth = box(25, ((i - 11) * 0.285, -1.3, -0.54), (0.202, 0.06, 0.202), 0, curl)
+        tooth.rotation_euler.y = math.pi / 4
+
+
 rooms = {
+    "fixes": (fixes, 12, 24, 4.49, 8),
+    "receipt": (receipt, 12, 27, 5.98, 12),
     "main": (cassette, 11, 26, 3.15, 9),
     "tools": (cabinet, 12, 24, 5.35, 4),
     "words": (jar, 12, 27, 5.18, 12),
@@ -1686,7 +1826,7 @@ rooms = {
     "time": (timepiece, 14, 28, 4.16, 6),
     "marathon": (couch, 10, 25, 2.99, 15),
     "manners": (keyboard, 21, 44, 2.43, 29),
-    "streak": (garden, 11, 25, 4.37, 11),
+    "streak": (garden, 14, 27, 3.71, 31),
 }
 
 
@@ -1721,6 +1861,10 @@ def motion(kind, level=None):
         swing = [0.16, -0.15, 0.13, -0.1, 0.085, -0.065, 0.04, -0.02, 0][i]
         for key in base:
             pose(key)
+        if kind == "fixes":
+            pose("Duck", z=abs(swing) * 2.4, lean=swing * 0.6)
+        if kind == "receipt":
+            pose("Curl", tilt=swing * 1.8)
         if kind == "swarm":
             for j in range(17):
                 pose("Bubble" + str(j), z=(i - 8) * 0.16, k=0.25 + i * 0.09375)
@@ -1790,12 +1934,9 @@ def motion(kind, level=None):
         if kind == "manners":
             pose("Key00", z=[0, -0.15, -0.69, -0.14, 0, -0.68, -0.12, -0.02, 0][i])
         if kind == "streak":
-            for j in range(14):
-                pose(
-                    "Stem" + str(j),
-                    k=min(1, 0.14 + 0.154 * i + 0.035 * (j % 3)),
-                    lean=swing * 0.5,
-                )
+            for key in base:
+                if key.startswith("Grass"):
+                    pose(key, lean=swing * 3.9)
         if kind == "today":
             pose("Record", spin=(i - 8) * math.pi / 4, z=max(0, 4 - i) * 0.33)
         if kind == "notes":
@@ -1808,6 +1949,8 @@ def motion(kind, level=None):
         small, big, pitch = k * 13, k * 31, 14
     # All bounds are relative to the physical object in world units.
     bounds = {
+        "fixes": (-2.2, 2.2, -4.4, -0.9),
+        "receipt": (-3.5, 3.5, 3.9, 7.4),
         "swarm": (-7.7, 7.7, -1.1, 5.8),
         "legends": (-10, 10, -5.6, 2),
         "books": (-5.8, 6.4, -5.1, 8.1),
@@ -1823,7 +1966,7 @@ def motion(kind, level=None):
         "today": (-4, 1.6, -2.5, 1.43),
         "notes": (-2.7, 2.9, 5.6, 9.46),
         "manners": (-2.2, 0.68, -0.51, 2.41),
-        "streak": (-4.3, 6, -2.5, 5.2),
+        "streak": (-6.4, 6.4, -3.8, 1.7),
     }
     for phone in [True, False]:
         scale = small if phone else big

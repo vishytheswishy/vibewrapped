@@ -25,7 +25,7 @@ export type Provider = (typeof providers)[number];
 
 /**
  * Signing in is all the site needs a provider for, so the keys it hands over aren't kept.
- * GitHub's is used once first, for this year's contributions. Its keys start with "gho_".
+ * GitHub's is used once first, to read their year there. Its keys start with "gho_".
  */
 const withoutKeys = async <T extends { accessToken?: string | null }>(account: T) => ({
   data: {
@@ -47,7 +47,7 @@ export const auth = betterAuth({
     accountLinking: { enabled: true, allowDifferentEmails: true },
     additionalFields: {
       login: { type: "string", required: false, input: false },
-      contributions: { type: "number", required: false, input: false },
+      github: { type: "json", required: false, input: false },
     },
   },
   databaseHooks: {

@@ -51,17 +51,18 @@ export async function saveUpload(db: Db, userId: string, body: Upload): Promise<
 const githubOf = (userId: typeof user.id) =>
   and(eq(account.userId, userId), eq(account.providerId, "github"));
 
+/** Their chats, their year on GitHub, or both. Null when there's neither. */
 export async function storyOf(db: Db, userId: string, year: number): Promise<Story | null> {
   const [about] = await db
     .select({
       name: user.name,
       timeZone: survey.timeZone,
-      contributions: account.contributions,
+      github: account.github,
     })
-    .from(survey)
-    .innerJoin(user, eq(user.id, survey.userId))
+    .from(user)
+    .leftJoin(survey, and(eq(survey.userId, user.id), eq(survey.year, year)))
     .leftJoin(account, githubOf(user.id))
-    .where(and(eq(survey.userId, userId), eq(survey.year, year)));
+    .where(eq(user.id, userId));
   if (!about) return null;
   const rows = await db
     .select({ data: sample.data })
@@ -69,7 +70,7 @@ export async function storyOf(db: Db, userId: string, year: number): Promise<Sto
     .where(and(eq(sample.userId, userId), eq(sample.year, year)));
   return tellStory(
     rows.map((row) => row.data),
-    { year, ...about },
+    { year, ...about, timeZone: about.timeZone ?? "UTC" },
   );
 }
 
@@ -124,7 +125,7 @@ export interface Leader {
   login: string | null;
   percent: number;
   kind: string;
-  lines: number;
+  contributions: number;
   language: Language | null;
 }
 
@@ -132,13 +133,13 @@ const MOST_LEADERS = 100;
 
 /** The most cooked of the people who asked to be here. Nobody else is ever listed. */
 export async function leaders(db: Db, year: number): Promise<Leader[]> {
-  return db
+  const rows = await db
     .select({
       name: user.name,
       login: account.login,
       percent: leader.percent,
       kind: leader.kind,
-      lines: leader.lines,
+      github: account.github,
       language: leader.language,
     })
     .from(leader)
@@ -147,18 +148,19 @@ export async function leaders(db: Db, year: number): Promise<Leader[]> {
     .where(eq(leader.year, year))
     .orderBy(desc(leader.percent))
     .limit(MOST_LEADERS);
+  return rows.map(({ github, ...row }) => ({ ...row, contributions: github?.contributions ?? 0 }));
 }
 
 export async function isLeader(db: Db, userId: string, year: number): Promise<boolean> {
   return (await db.$count(leader, and(eq(leader.userId, userId), eq(leader.year, year)))) > 0;
 }
 
-/** Adds someone, or brings their row up to date. It ranks code, so it takes people who write it. */
+/** Adds someone, or brings their row up to date. GitHub's count is the one nobody can type in. */
 export async function joinLeaders(db: Db, userId: string, year: number): Promise<void> {
   const cooked = (await storyOf(db, userId, year))?.cooked;
-  if (cooked?.basis !== "lines") return;
+  if (cooked?.basis !== "github") return;
   const { percent, types, language } = cooked;
-  const row = { percent, kind: types[0]?.kind ?? "", language, lines: Math.round(cooked.lines) };
+  const row = { percent, kind: types[0]?.kind ?? "", language };
   await db
     .insert(leader)
     .values({ userId, year, ...row })

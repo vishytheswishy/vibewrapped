@@ -1,13 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { demoStory } from "../src/lib/demo.ts";
+import type { GitHubYear } from "../src/lib/github.ts";
 import { hoursAs, novels, typing } from "../src/lib/human.ts";
-import { LEGEND_YEAR, LEGENDS, race } from "../src/lib/legends.ts";
+import { LEGEND_CONTRIBUTIONS, LEGEND_YEAR, LEGENDS, LINUS, race } from "../src/lib/legends.ts";
 import { patchNotes } from "../src/lib/notes.ts";
+import { shareBelow, spendOf } from "../src/lib/spend.ts";
 import { onlyScenes, scenesIn, tellStory } from "../src/lib/story.ts";
 import { comparedToday, TODAY, TODAY_DAYS } from "../src/lib/today.ts";
 import { WORDS } from "../src/lib/vocabulary.ts";
 import { type SessionSample, upload } from "../src/lib/wire.ts";
-import { wordsFor } from "../src/story/words.ts";
+import { standing, wordsFor } from "../src/story/words.ts";
 
 let made = 0;
 const at = (iso: string) => Date.parse(iso) / 1000;
@@ -27,13 +29,14 @@ function sample(from: string, minutes: number, extra: Partial<SessionSample> = {
     tools: {},
     spent: {},
     written: { lines: 0, languages: {} },
+    commits: { features: 0, fixes: 0, other: 0 },
     habits: { interruptions: 0, planned: 0, handsOff: 0, long: 0 },
     spoken: { words: {}, swears: {} },
     ...extra,
   };
 }
-const tell = (samples: SessionSample[], timeZone = "UTC") => {
-  const story = tellStory(samples, { year: 2026, timeZone, name: "Someone", contributions: null });
+const tell = (samples: SessionSample[], timeZone = "UTC", github: GitHubYear | null = null) => {
+  const story = tellStory(samples, { year: 2026, timeZone, name: "Someone", github });
   if (!story) throw new Error("No story.");
   return story;
 };
@@ -104,6 +107,96 @@ test("minutes per app, model and activity each add up to the headline", () => {
   ]);
 });
 
+const profile: GitHubYear = {
+  contributions: 2_000,
+  streak: { days: 9, first: "2026-04-01", last: "2026-04-09" },
+  daysOff: 120,
+  features: 30,
+  fixes: 45,
+};
+
+describe("a year on GitHub alone", () => {
+  test("is a story, on a phone or anywhere else", () => {
+    const story = tell([], "UTC", profile);
+    expect(scenesIn(story)).toEqual(["streak", "fixes", "today", "cooked"]);
+    expect(wordsFor("streak", story)).toMatchObject({
+      big: "9",
+      unit: "days in a row",
+    });
+    expect(wordsFor("fixes", story)).toMatchObject({
+      big: "45",
+      unit: "vs. 30 features",
+    });
+    expect(story.cooked?.types.map(({ kind }) => kind)).toEqual(["Debugger"]);
+    const quiet = tell([], "UTC", { ...profile, features: 0, fixes: 0 });
+    expect(wordsFor("cooked", quiet).human).toContain("Add them from your computer");
+  });
+  test("isn't one when there's nothing there", () => {
+    const about = { year: 2026, timeZone: "UTC", name: "Ann" };
+    expect(tellStory([], { ...about, github: null })).toBeNull();
+    expect(tellStory([], { ...about, github: { ...profile, contributions: 3 } })).toBeNull();
+  });
+});
+
+test("bugs and features come from whichever place saw more commits, never both", () => {
+  const commits = (features: number, fixes: number) =>
+    sample("2026-03-02T10:00:00Z", 60, {
+      written: { lines: 900, languages: { Rust: 900 } },
+      commits: { features, fixes, other: 5 },
+    });
+  expect(tell([commits(5, 5)]).fixes).toBeNull();
+  expect(tell([commits(5, 5)], "UTC", profile).fixes?.source).toBe("github");
+  expect(tell([commits(50, 40)], "UTC", profile).fixes).toEqual({
+    features: 50,
+    fixes: 40,
+    source: "chats",
+  });
+});
+
+describe("the receipt", () => {
+  const usage = [
+    {
+      day: "2026-03-02",
+      model: "Claude Opus 5.6" as const,
+      input: 1_000_000,
+      cacheWrite: 1_000_000,
+      cacheRead: 10_000_000,
+      output: 1_000_000,
+    },
+  ];
+  test("counts a line as reviewed only when its approvals were on", () => {
+    const one = (lines: number, handsOff: number, extra: Partial<SessionSample> = {}) =>
+      sample("2026-03-02T10:00:00Z", 60, {
+        usage,
+        written: { lines, languages: { Rust: lines } },
+        habits: { interruptions: 0, planned: 0, handsOff, long: 0 },
+        ...extra,
+      });
+    const { receipt } = tell([
+      one(900, 1),
+      one(100, 0),
+      // A helper's lines go the same way as its owner's.
+      one(500, 0, { kind: "subagent", prompts: [] }),
+    ]);
+    expect(receipt).toMatchObject({ tokens: 39_000_000, shipped: 1_500, reviewed: 150 });
+  });
+  test("someone who doesn't code only spent tokens", () => {
+    const { receipt } = tell([sample("2026-03-02T10:00:00Z", 60, { usage })]);
+    expect(receipt).toEqual({ tokens: 13_000_000, shipped: null, reviewed: null, spend: null });
+  });
+  test("prices tokens at list price, and ranks an average month", () => {
+    // $4 in, $5 to the cache, $2 back from it and $20 out.
+    expect(spendOf(usage, 30)?.dollars).toBeCloseTo(31);
+    expect(spendOf(usage, 6)).toBeNull();
+    expect(spendOf([], 30)).toBeNull();
+    expect(shareBelow(1)).toBe(0.1);
+    expect(shareBelow(1_680.45)).toBeCloseTo(0.5);
+    expect(shareBelow(1e6)).toBe(0.99);
+    expect(standing({ dollars: 1, below: 0.9 })).toStartWith("Top 10% of");
+    expect(standing({ dollars: 1, below: 0.2 })).toStartWith("Cheaper than 80% of");
+  });
+});
+
 describe("you against the metas", () => {
   const written = (lines: number) => ({ lines, languages: { Rust: 10, TypeScript: lines } });
   test("uses GitHub's own count for everyone when there is one", () => {
@@ -141,6 +234,16 @@ describe("how cooked", () => {
     );
     expect(race(LEGEND_YEAR, 365)).toBe(1);
     expect(race(LEGEND_YEAR / 5, 73)).toBeCloseTo(1);
+  });
+  test("on GitHub, 100% is what the median legend did there", () => {
+    const counts = LEGENDS.map((one) => one.contributions).toSorted((a, b) => a - b);
+    expect(LEGEND_CONTRIBUTIONS).toBe(counts[8] ?? 0);
+    const story = tell([sample("2026-03-02T10:00:00Z", 60)], "UTC", {
+      ...profile,
+      contributions: LEGEND_CONTRIBUTIONS,
+    });
+    expect(story.cooked).toMatchObject({ basis: "github", percent: 100 });
+    expect(wordsFor("cooked", story).setup).toBe(`Linus Torvalds: ${LINUS}% cooked. You:`);
   });
   test("one good day is held to a month", () => {
     expect(race(1000, 1)).toBe(race(1000, 30));
@@ -199,7 +302,7 @@ describe("types", () => {
 
 test("the demo is a Slop Cannon, and two more", () => {
   const { cooked } = demoStory();
-  expect(cooked).toMatchObject({ basis: "lines", language: "TypeScript" });
+  expect(cooked).toMatchObject({ basis: "github", percent: 155, language: "TypeScript" });
   expect(cooked?.types.map(({ kind }) => kind)).toEqual([
     "Slop Cannon",
     "Agentmaxxer",
@@ -215,7 +318,7 @@ test("adds up words and swears, and prints swears masked", () => {
       }),
       sample("2026-03-03T10:00:00Z", 9, { spoken: { words: { why: 3 }, swears: { fuck: 2 } } }),
     ],
-    { year: 2026, timeZone: "UTC", name: "Ann", contributions: null },
+    { year: 2026, timeZone: "UTC", name: "Ann", github: null },
   );
   expect(told?.words).toEqual({
     top: [
