@@ -28,18 +28,36 @@ export function Copy({ text, label }: { text: string; label: string }) {
   );
 }
 
-export function LinkAccount({ id, name }: { id: string; name: string }) {
+export function LinkAccount({ id, name, label }: { id: string; name: string; label?: string }) {
   const [problem, setProblem] = useState(false);
+  const [busy, setBusy] = useState(false);
   return (
     <button
       type="button"
       className="button quiet"
+      disabled={busy}
       onClick={async () => {
-        const { error } = await authClient.linkSocial({ provider: id, callbackURL: "/me" });
-        setProblem(Boolean(error));
+        setBusy(true);
+        try {
+          const { error } = await authClient.linkSocial({
+            provider: id,
+            callbackURL: "/me",
+            errorCallbackURL: "/me?linkFailed=1",
+            ...(id === "github" && { additionalParams: { prompt: "select_account" } }),
+          });
+          setProblem(Boolean(error));
+        } catch {
+          setProblem(true);
+        } finally {
+          setBusy(false);
+        }
       }}
     >
-      {problem ? `${name} didn't open. Try again` : `Also sign in with ${name}`}
+      {busy
+        ? `Opening ${name}…`
+        : problem
+          ? `${name} didn't open. Try again`
+          : (label ?? `Also sign in with ${name}`)}
     </button>
   );
 }

@@ -14,14 +14,13 @@ export default function Privacy() {
         Your chats stay on your computer. We keep the numbers, and you can delete them any time.
       </p>
 
-      <h2>What we never get</h2>
+      <h2>What stays on your computer</h2>
       <p>
-        Prompts, replies, code, commands, commit messages, file names, and branch and project names.
-        When you drop your home folder, the page looks only where Claude, Codex, OpenCode and
-        Antigravity keep their chats, and counts them in your browser. Nothing is sent until you
-        press Save or Send. While you sign in to save, the counts wait in your browser for up to an
-        hour. The terminal line does the same counting on your computer and sends the counts right
-        away.
+        The counter never uploads chat transcripts, code, commands, commit messages, file names, or
+        branch and project names. When you drop your home folder, the page looks only where Claude,
+        Codex, OpenCode and Antigravity keep their chats, and counts them in your browser. Nothing
+        is sent until you press Save or Send. A preview stores counts in this browser so you can
+        sign in and save within an hour. The terminal command sends counts right away.
       </p>
 
       <h2>What we keep</h2>
@@ -38,19 +37,32 @@ export default function Privacy() {
           time zone.
         </li>
         <li>
-          If you sign in with GitHub, your username, and from this year your contribution total,
-          longest streak, days off, how many public commits built or fixed something, and how many
-          lines you added or reviewed in public. We read them when you sign in.
+          When you sign in or refresh GitHub, we keep your username, contribution total, streak,
+          days off, public commit counts by type, public additions, and additions on other people’s
+          public pull requests you reviewed. We read public commit headlines to classify them and
+          discard the text. We don’t request access to private repositories. Your calendar can
+          include private contribution counts if you show them.
         </li>
-        <li>How often you used each word on a fixed list of everyday words and swears.</li>
+        <li>
+          Counts of words, swears and phrases from fixed public lists. We save phrase IDs and how
+          often each appeared, started a prompt or was the whole prompt. These counts can reveal
+          that you sent a short phrase such as “ship it” on its own. Other repeating combinations
+          stay in the local preview. We also count short prompts and prompts with question marks.
+        </li>
       </ul>
 
       <h2>Who sees it</h2>
       <p>
         Only you, until you make a link. Then anyone with the link sees your name and the cards you
-        picked, until you turn it off. The <Link href="/leaderboard">leaderboard</Link> is also your
-        choice. It shows everyone your name, GitHub link, percentage, type, top language and GitHub
-        contributions, until you take yourself off. We don't sell anything, show ads or track you.
+        picked, until you turn it off. Prompt patterns are off by default. The{" "}
+        <Link href="/leaderboard">leaderboard</Link> is also your choice. It shows everyone your
+        name, GitHub link, percentage, type, top language and GitHub contributions, until you take
+        yourself off. We don't sell anything, show ads or track you.
+      </p>
+      <p>
+        If you link another GitHub account, either login opens the same story. The most recent
+        GitHub login supplies your stats and, if you joined the leaderboard, your public GitHub
+        link.
       </p>
       <p>
         The site runs on Vercel and its database on Neon, both in the United States. They store it

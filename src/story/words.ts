@@ -9,8 +9,9 @@ import {
   workWeeks,
 } from "../lib/human.ts";
 import { LEGEND_CONTRIBUTIONS, LINUS } from "../lib/legends.ts";
+import { PHRASES } from "../lib/phrases.ts";
 import { type Spend, TRACKERS } from "../lib/spend.ts";
-import { clockTime, type SceneId, type Story, type Type } from "../lib/story.ts";
+import { APPS, clockTime, type SceneId, type Story, type Type } from "../lib/story.ts";
 import { SWEARS, WORDS } from "../lib/vocabulary.ts";
 
 export const n = (value: number) => Math.round(value).toLocaleString("en-US");
@@ -56,24 +57,59 @@ export const typesLine = ([first, second, third]: Type[]): string =>
 export const standing = ({ below }: Spend): string => {
   const above = 100 - Math.round(below * 100);
   return above <= 50
-    ? `Top ${above}% of Claude and Codex users who track it.`
-    : `Cheaper than ${above}% of Claude and Codex users who track it.`;
+    ? `Top ${above}% for spending on Viberank, estimated.`
+    : `Cheaper than ${above}% on Viberank, estimated.`;
 };
 
+/** Compare rates in the two apps with the most usable prompts, never raw totals. */
+export function phraseContrast({ byApp, top }: NonNullable<Story["phrases"]>) {
+  const [a, b] = byApp;
+  if (
+    !top[0] ||
+    !a ||
+    !b ||
+    Math.min(a.eligible, b.eligible) < 50 ||
+    Math.min(a.count, b.count) < 5
+  )
+    return;
+  const rate = (row: typeof a) => row.count / row.eligible;
+  const [high, low] = rate(a) >= rate(b) ? [a, b] : [b, a];
+  const multiple = rate(high) / rate(low);
+  if (multiple < 1.5) return;
+  return `You used “${top[0].phrase}” ${times(multiple)}× as often in ${APPS[high.app]} as in ${APPS[low.app]}.`;
+}
+
+/** Keep the labels and scope identical on the receipt, poster and account page. */
+export function receiptRows(receipt: NonNullable<Story["receipt"]>) {
+  const { estimated, tokens, shipped, reviewed, commits, partial, reviewsPartial } = receipt;
+  const rows = [
+    { label: estimated ? "Est. code tokens" : "Tokens logged", value: tokens, partial },
+    { label: estimated ? "Public additions" : "Lines written", value: shipped, partial },
+    reviewed !== null
+      ? { label: "Reviewed PR lines", value: reviewed, partial: reviewsPartial }
+      : { label: "Agent commits", value: commits },
+  ];
+  return rows.flatMap(({ label, value, partial }) =>
+    value == null
+      ? []
+      : [{ label, value: (value < 1e6 ? n(value) : short(value)) + (partial ? "+" : "") }],
+  );
+}
+
 const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => Card } = {
-  intro: ({ first }, { year }) => ({
+  intro: ({ first, last }, { year }) => ({
     setup: `Your ${year} with AI`,
     big: date(first),
     unit: `${year}`,
     human: "The first chat we found. You still had hobbies.",
-    fine: "Apps delete old logs, so you may have started even earlier.",
+    fine: `We found chats from ${date(first)} through ${date(last)}. Apps can remove older logs. Add chats from each computer you used to fill gaps.`,
   }),
   time: ({ minutes, agentHours, sessions, prompts }) => ({
-    setup: "You spent",
+    setup: "Your chats were active for",
     big: n(minutes),
     unit: `${minutes === 1 ? "minute" : "minutes"} with AI`,
     human: `That's ${workWeeks(minutes / 60)}. You weren't even paid.`,
-    fine: `${count(sessions, "session")}, ${count(prompts, "prompt")}. Chats running side by side count once here. Add them all up and it's ${n(agentHours)} hours, or ${times(engineerYears(agentHours))} years of a full-time job.`,
+    fine: `${count(sessions, "session")}, ${count(prompts, "prompt")}. We skip gaps over five minutes. Chats running side by side count once here. Add them all up and it's ${n(agentHours)} hours, or ${times(engineerYears(agentHours))} years of a full-time job.`,
   }),
   app: ([top, second]) => ({
     setup: "You spent the most time with",
@@ -105,26 +141,83 @@ const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => C
     human: `By hand? ${typing(output)} of full-time typing. Read by nobody.`,
     fine: `One book is 90,000 words. To write it all, your agents read ${short(fresh + cached)} tokens. That's War and Peace ${warAndPeaces(fresh + cached)}.`,
   }),
-  receipt: ({ tokens, estimated, spend, reviewed }) => {
-    if (estimated)
+  receipt: ({
+    tokens,
+    estimated,
+    spend,
+    reviewed,
+    shipped,
+    inferred,
+    commits,
+    partial,
+    reviewsPartial,
+  }) => {
+    const reviews =
+      reviewed !== null
+        ? "Reviewed PR lines are additions in other people’s public GitHub pull requests you reviewed, counted once per PR. We can’t tell which lines you read."
+        : "";
+    const limits =
+      partial || reviewsPartial
+        ? "GitHub returned only part of the history. Figures marked + are lower bounds."
+        : "";
+    if (tokens === null && !shipped && reviewed)
+      return {
+        setup: "You reviewed pull requests with",
+        big: short(reviewed) + (reviewsPartial ? "+" : ""),
+        unit: "lines added",
+        human: "Somebody had to read the diff.",
+        fine: [reviews, limits].filter(Boolean).join(" "),
+      };
+    if (tokens === null && !shipped && commits)
+      return {
+        setup: "Your agents made",
+        big: n(commits),
+        unit: commits === 1 ? "commit" : "commits",
+        human: "These logs didn’t record token usage.",
+        fine: "We count commits reported by your agents. Amending a commit doesn’t create a second one here.",
+      };
+    if (estimated && tokens !== null)
       return {
         setup: "Your public code is about",
         big: short(tokens),
-        unit: "tokens",
-        human: "Your agent rereads that before lunch.",
-        fine: "This is an estimate: 10 tokens for each line you added in public commits this year, without merges or commits over 2,000 lines. It’s the size of the code. What your agents spent is usually far more, and only your chats know it. Lines reviewed are the ones in other people’s public pull requests that you reviewed.",
+        unit: "tokens of code",
+        human: partial
+          ? "Only part of your public history came through."
+          : "That’s the code size. Your chats know the bill.",
+        fine: [
+          "This is an estimate of code size at 10 tokens per public addition. We count non-merge commits on default branches, including large or generated changes. Agent usage is available only from chat logs.",
+          reviews,
+          limits,
+        ]
+          .filter(Boolean)
+          .join(" "),
       };
     return {
-      setup: "Your total",
-      big: short(tokens),
-      unit: spend ? `tokens, about ${dollars(spend.dollars)} at list price` : "tokens",
-      human: spend ? standing(spend) : "No refunds.",
+      setup: tokens === null ? "Your agents wrote" : "In the chats we found",
+      big: short(tokens ?? shipped ?? 0),
+      unit:
+        tokens === null
+          ? "lines"
+          : spend
+            ? `tokens, about ${dollars(spend.dollars)} at list price`
+            : "tokens",
+      human:
+        tokens === null
+          ? "These logs didn’t record token usage."
+          : spend
+            ? standing(spend)
+            : "Every reread counts.",
       fine: [
-        "Tokens are everything your agents read and wrote. Most of it is the same chat, read again and again.",
-        reviewed !== null &&
-          "Lines reviewed is the most you could have checked before they landed: the ones written with approvals on. We can’t see reviews that happened later, on GitHub.",
+        tokens !== null &&
+          `${n(tokens)} tokens read and written, including cache reads and writes. Each response counts once. Missing logs and apps without usage records can’t contribute tokens.`,
+        shipped !== null &&
+          "Lines written include successful edits and file writes, including rewrites. They may never have been committed. Individual changes over 2,000 lines are excluded.",
+        inferred &&
+          `${n(inferred)} of those lines came from shell writes without a diff. Those count the written text, including any unchanged lines.`,
+        reviews,
+        limits,
         spend &&
-          `The dollars are what those tokens cost at each model’s list price. A subscription costs far less. The ranking is an estimate: your average month against ${n(TRACKERS)} developers on viberank.app (CC BY 4.0), who spend more than most. It covers all apps together.`,
+          `Dollars use list prices for known models. Your subscription bill can differ. We estimate a spending percentile from your average month against ${n(TRACKERS)} developers on viberank.app (CC BY 4.0), across all apps.`,
       ]
         .filter(Boolean)
         .join(" "),
@@ -164,15 +257,52 @@ const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => C
           human: "That's a standup where everyone is you.",
           fine: agents > 0 ? `${count(agents, "subagent")} over the year.` : undefined,
         },
+  phrases: ({ top, chats, opener, eligible, short, questions, uncounted }) => {
+    const first = top[0];
+    const fine = [
+      `We checked ${count(eligible, "prompt")} for ${PHRASES.length} common phrases of two to five words. Each gets one vote per prompt. Longer phrases and ones you sent on their own get extra weight.`,
+      "We ignore pasted code, paths and prompts over 1,000 characters. Only counts and public phrase IDs are saved.",
+      uncounted > 0 &&
+        `${count(uncounted, "prompt")} from older imports had no phrase counts. Add those chats again to include them.`,
+    ]
+      .filter(Boolean)
+      .join(" ");
+    if (first)
+      return {
+        setup: "Your signature phrase",
+        big: first.phrase,
+        unit: `${count(first.count, "prompt")} in ${count(chats, "chat")}`,
+        human:
+          first.whole > 0
+            ? `${count(first.whole, "time")}, that was the whole prompt.`
+            : `${percent(first.count / eligible)} of your prompts. You have a catchphrase.`,
+        fine,
+      };
+    if (opener)
+      return {
+        setup: "Your opening move",
+        big: opener.phrase,
+        unit: `started ${count(opener.count, "prompt")}`,
+        human: `${percent(opener.count / eligible)} of the time, those were your first two words.`,
+        fine,
+      };
+    return {
+      setup: "Three words or fewer",
+      big: percent(short / eligible),
+      unit: `of ${count(eligible, "prompt")}`,
+      human: `${count(questions, "prompt")} had a question mark.`,
+      fine,
+    };
+  },
   words: ({ top, swears, favorite, prompts }) => ({
-    setup: top[0] ? "The word you typed most" : "Your vocabulary",
+    setup: top[0] ? "Your top word on our list" : "Your vocabulary",
     big: top[0]?.word ?? n(swears),
     unit: top[0] ? count(top[0].count, "time") : swears === 1 ? "swear" : "swears",
     human:
       swears === 0
         ? "Not one swear. HR sent a fruit basket."
         : `${top[0] ? `Plus ${n(swears)} ${swears === 1 ? "swear" : "swears"}, m` : "M"}ostly “${favorite}”. It remembers.`,
-    fine: `Counted on your computer across ${n(prompts)} prompts, from a fixed list of ${WORDS.length} everyday words and ${SWEARS.length} swears. No other word was sent. Prompts over 1,000 characters are left out, because those are mostly pasted.`,
+    fine: `We checked ${n(prompts)} prompts on your computer. Single-word counts cover ${WORDS.length} everyday words and ${SWEARS.length} swears. We skip prompts over 1,000 characters, which are often pasted text.`,
   }),
   streak: ({ days, first, last, off, contributions }) => ({
     setup: "Your longest GitHub streak",
@@ -182,12 +312,12 @@ const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => C
       off === 0
         ? "Zero days off. The grass misses you."
         : `${count(off, "day")} off this year. Touching grass, allegedly.`,
-    fine: `${days === 1 ? date(first) : `${date(first)} to ${date(last)}`}, from your GitHub calendar when you last signed in. It counts ${n(contributions)} contributions this year, private work included.`,
+    fine: `${days === 1 ? date(first) : `${date(first)} to ${date(last)}`}, from your GitHub calendar when you last signed in. It counts ${n(contributions)} contributions this year, including private contributions GitHub makes visible.`,
   }),
-  fixes: ({ features, fixes, source }) => ({
-    setup: "Bugs fixed",
+  fixes: ({ features, fixes, other, source, partial }) => ({
+    setup: "Fix commits",
     big: n(fixes),
-    unit: `vs. ${count(features, "feature")}`,
+    unit: `vs. ${count(features, "feature commit")}`,
     human:
       fixes > features
         ? "You ship bugs, then fix them. That’s a business model."
@@ -196,7 +326,7 @@ const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => C
       source === "chats"
         ? "From the commits your agents made. Your computer sends only the counts, never the messages."
         : "From your public commits on GitHub. It doesn’t show us the private ones."
-    } The first words of each message say whether it built or fixed something.`,
+    } We classify the start of each message. Several commits can fix one bug.${other === undefined ? "" : ` We left ${count(other, "other commit")} out of the split.`}${partial ? " GitHub returned a partial history." : ""}`,
   }),
   today: ({ measure, you, days, field, beaten }) => {
     // The two people you fall between. The field starts with the highest.
@@ -214,7 +344,7 @@ const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => C
             : `Mogged by all ${field.length}. Healthy, honestly.`,
       fine: github
         ? "Everyone’s number is the contribution total on their GitHub profile for 2026: theirs up to December 27, yours when you last signed in. Private work counts for people who show it. More isn’t better."
-        : `Yours is every line your agents wrote with their edit tools over ${n(days)} days. Theirs is public GitHub commits from January 1 to December 27, 2026. We leave out merges and changes over 2,000 lines. More isn’t better.`,
+        : `Yours is lines your agents wrote, including shell rewrites, over ${n(days)} days. Theirs is public GitHub commits from January 1 to December 27, 2026. We leave out merges and changes over 2,000 lines. More isn’t better.`,
     };
   },
   notes: (notes) => ({

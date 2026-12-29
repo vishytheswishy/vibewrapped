@@ -5,6 +5,7 @@ import { db } from "../../db/index.ts";
 import { LINUS } from "../../lib/legends.ts";
 import { YEAR } from "../../lib/site.ts";
 import { leaders } from "../../lib/store.ts";
+import { FEWEST_CONTRIBUTIONS } from "../../lib/today.ts";
 import { n } from "../../story/words.ts";
 
 export const metadata: Metadata = {
@@ -50,8 +51,9 @@ export default async function LeaderboardPage() {
       </ol>
       <p>
         <small>
-          Everyone here asked to be. GitHub counted their contributions, private work included, the
-          last time they signed in. It counts commits, not whether they were any good.
+          Everyone here opted in. These are GitHub’s totals at the last sign-in or refresh,
+          including private contributions when visible. The board lists up to 100 people with at
+          least {FEWEST_CONTRIBUTIONS} contributions.
         </small>
       </p>
     </main>

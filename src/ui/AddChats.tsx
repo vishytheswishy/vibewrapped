@@ -4,7 +4,7 @@ import { useState } from "react";
 import { receipt } from "../../collector/receipt.ts";
 import type { Computer } from "./agent.ts";
 import { useComputer } from "./computer.ts";
-import { type Counted, Folders } from "./Folders.tsx";
+import { type Counted, Folders, LocalResults } from "./Folders.tsx";
 import { send } from "./folders.ts";
 import { Launch } from "./Launch.tsx";
 
@@ -12,8 +12,7 @@ function Receipt({ counted, year }: { counted: Counted; year: number }) {
   const router = useRouter();
   const [state, setState] = useState<"ready" | "sending" | "sent">("ready");
   const [problem, setProblem] = useState<string>();
-  const { sessions, phrase, unread } = counted;
-  const them = unread.length === 1 ? "it" : "them";
+  const { sessions } = counted;
   return (
     <section className="receipt">
       <h3>This is everything that will be sent</h3>
@@ -22,19 +21,7 @@ function Receipt({ counted, year }: { counted: Counted; year: number }) {
           <li key={line}>{line}</li>
         ))}
       </ul>
-      {phrase && (
-        <p>
-          Your go-to line was “{phrase.phrase}”, {phrase.times} times. That stays here. Only this
-          page knows.
-        </p>
-      )}
-      {unread.length > 0 && (
-        <p role="status">
-          {unread.length === 1 ? "One file" : `${unread.length} files`} changed after you chose the
-          folder, so your browser wouldn't read {them}. To add {them}, quit the app and choose the
-          folder again.
-        </p>
-      )}
+      <LocalResults counted={counted} />
       <details>
         <summary>See the exact numbers</summary>
         <pre>{JSON.stringify(sessions.slice(0, 20), null, 2)}</pre>

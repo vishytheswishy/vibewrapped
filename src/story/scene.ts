@@ -1,7 +1,7 @@
 import { clockTime, type SceneId, type Story } from "../lib/story.ts";
 import type { Source } from "../lib/wire.ts";
 import { doneness } from "./palette.ts";
-import { n, short, typesLine, wordsFor } from "./words.ts";
+import { n, receiptRows, typesLine, wordsFor } from "./words.ts";
 
 // Positions and crops live in the original render's integer cells. Both the
 // interactive story and the server-side print renderer consume this list.
@@ -59,6 +59,7 @@ export function plate(scene: SceneId, story: Story, wide: boolean) {
     app: "main",
     main: "today",
     spent: "tools",
+    phrases: "manners",
     today: "legends",
   };
   const room = sets[scene] ?? scene;
@@ -187,6 +188,7 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
   if (scene === "night") y += wide ? 0 : 2;
   if (scene === "spent") y += wide ? 0 : compact ? 11 : 4;
   if (scene === "words") y += wide ? -33 : -5;
+  if (scene === "phrases") y += wide ? 35 : 17;
   if (scene === "main") y += (story.main?.length ?? 0) > 1 ? (wide ? 47 : 30) : 0;
   if (scene === "today") y += wide ? 42 : 25;
   if (scene === "notes") y += wide ? 0 : compact ? 17 : 10;
@@ -209,14 +211,15 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
   };
   function magnets(value: string, center: number, at: number, width: number, max: number) {
     const chars = Array.from(value);
-    const fit = Math.min(max, width / chars.reduce((sum, c) => sum + advance(c), 0));
+    const step = (c: string) => (scene === "phrases" && c === " " ? 0.55 : advance(c));
+    const fit = Math.min(max, width / chars.reduce((sum, c) => sum + step(c), 0));
     const s = sizes.find((v) => v <= fit + 0.45) ?? 14;
     if (fit < 13.55) {
       say(value, center, at, width, Math.min(max * 1.3, fit * 1.42), true, 0.59);
       return Math.ceil(fit);
     }
     const slot = s * 1.5;
-    const widths = chars.map((c) => Math.round(advance(c) * s));
+    const widths = chars.map((c) => Math.round(step(c) * s));
     let cursor = Math.round(center - widths.reduce((a, b) => a + b, 0) / 2);
     let seq = 0;
     for (const [i, c] of chars.entries()) {
@@ -452,18 +455,20 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
       headline();
       const paper = on([383, 110, 154, 144], [106, 157, 68, 63]);
       const step = paper.h / 3;
-      const rows = [
-        [story.receipt?.estimated ? "Tokens, roughly" : "Tokens spent", story.receipt?.tokens],
-        ["Lines shipped", story.receipt?.shipped],
-        ["Lines reviewed", story.receipt?.reviewed],
-      ] as const;
-      rows.forEach(([label, value], i) => {
-        if (value == null) return;
+      const rows = story.receipt ? receiptRows(story.receipt) : [];
+      rows.forEach(({ label, value }, i) => {
         const at = paper.y + i * step;
         const delay = 0.62 + i * 0.3;
-        say(label, paper.x, at + step * 0.24, paper.w, step * 0.24, false, delay);
-        const said = value < 1e6 ? n(value) : short(value);
-        say(said, paper.x, at + step * 0.62, paper.w, step * 0.44, true, delay);
+        say(
+          label,
+          paper.x,
+          at + step * 0.24,
+          paper.w,
+          Math.min(step * 0.24, (paper.w * 1.66) / label.length),
+          false,
+          delay,
+        );
+        say(value, paper.x, at + step * 0.62, paper.w, step * 0.44, true, delay);
       });
       note("", human, "cook");
       break;
@@ -482,7 +487,7 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
       const { features = 0, fixes = 0 } = story.fixes ?? {};
       const jars = [
         [on([316, 240, 114, 56], [68, 215, 56, 28]), features, "features"],
-        [on([490, 240, 114, 56], [156, 215, 56, 28]), fixes, "bugs"],
+        [on([490, 240, 114, 56], [156, 215, 56, 28]), fixes, "fixes"],
       ] as const;
       jars.forEach(([jar, value, word], i) => {
         const delay = 0.75 + i * 0.35;
@@ -645,6 +650,34 @@ export function compose(story: Story, scene: SceneId, view: Grid, actions = fals
         ).effect = "duck";
       }
       note("", human);
+      break;
+    }
+    case "phrases": {
+      const patterns = story.phrases;
+      const opener = patterns?.opener;
+      const other = patterns?.top[1];
+      const more =
+        opener && opener.phrase !== big
+          ? [`“${opener.phrase}”`, `opened ${n(opener.count)} prompts`]
+          : other
+            ? [`“${other.phrase}”`, `in ${n(other.count)} prompts`]
+            : [];
+      const at = wide ? h * 0.315 : Math.max(safeTop + 21, h * 0.208);
+      headline(big.toUpperCase(), unit, at, wide ? 33 : 19);
+      if (more[0] && more[1]) {
+        const above = wide ? h * 0.204 : at + (compact ? 45 : 37);
+        say(
+          more[0],
+          cx,
+          above,
+          span,
+          Math.min(wide ? 18 : 9, (span * 1.62) / more[0].length),
+          true,
+          1.22,
+        );
+        say(more[1], cx, above + (wide ? 16 : 10), span, wide ? 10 : 6.5, false, 1.32);
+      }
+      note("", human, "books", wide ? h * 0.734 : noteY + 4);
       break;
     }
     case "words": {

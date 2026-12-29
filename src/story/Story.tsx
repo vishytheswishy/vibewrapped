@@ -12,6 +12,7 @@ import {
 } from "react";
 import { type Story as Data, SCENE_NAMES, scenesIn } from "../lib/story.ts";
 import { Credit, Logo } from "../ui/Logo.tsx";
+import { PromptBreakdown } from "../ui/PromptBreakdown.tsx";
 import { ShareRow, type Sharing } from "../ui/Share.tsx";
 import { Interior } from "./Interior.tsx";
 
@@ -81,7 +82,7 @@ export function Story({
     ? 3350
     : scene === "today"
       ? 12500
-      : ["main", "spent", "time", "books", "receipt"].includes(scene ?? "")
+      : ["main", "spent", "time", "books", "receipt", "phrases"].includes(scene ?? "")
         ? 10500
         : 8200;
   const move = useCallback(
@@ -176,6 +177,7 @@ export function Story({
   const fine = wordsFor(scene, story).fine;
   const detail = scene === "today" ? story.today : null;
   const score = scene === "cooked" ? story.cooked : null;
+  const patterns = scene === "phrases" ? story.phrases : null;
 
   const vars = {
     "--duration": `${duration}ms`,
@@ -366,6 +368,7 @@ export function Story({
           </button>
           <h2>How we counted</h2>
           {fine && <p>{fine}</p>}
+          {patterns && <PromptBreakdown patterns={patterns} />}
           {detail && (
             <>
               <p>

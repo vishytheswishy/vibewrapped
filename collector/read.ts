@@ -53,6 +53,8 @@ export async function read(
     .toSorted((a, b) => a.path.localeCompare(b.path));
   const named = (pattern: RegExp) => recent.filter((log) => pattern.test(nameOf(log.path)));
   const [claudeLogs, codexLogs] = [named(CLAUDE), named(CODEX)];
+  // A live rollout may continue after a shorter copy was archived. The first copy wins.
+  codexLogs.sort((a, b) => b.size - a.size || b.modified - a.modified);
   const antigravityLogs = transcripts(recent);
   const databases = logs
     .filter((log) => databaseOf(log.path) === log.path)

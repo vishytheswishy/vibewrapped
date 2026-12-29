@@ -9,7 +9,7 @@ import { onlyScenes, scenesIn, tellStory } from "../src/lib/story.ts";
 import { comparedToday, TODAY, TODAY_DAYS } from "../src/lib/today.ts";
 import { WORDS } from "../src/lib/vocabulary.ts";
 import { type SessionSample, upload } from "../src/lib/wire.ts";
-import { standing, wordsFor } from "../src/story/words.ts";
+import { receiptRows, standing, wordsFor } from "../src/story/words.ts";
 
 let made = 0;
 const at = (iso: string) => Date.parse(iso) / 1000;
@@ -134,7 +134,7 @@ describe("a year on GitHub alone", () => {
     });
     expect(wordsFor("fixes", story)).toMatchObject({
       big: "45",
-      unit: "vs. 30 features",
+      unit: "vs. 30 feature commits",
     });
     expect(story.cooked?.types.map(({ kind }) => kind)).toEqual(["Debugger"]);
     const quiet = tell([], "UTC", { ...profile, features: 0, fixes: 0 });
@@ -144,6 +144,11 @@ describe("a year on GitHub alone", () => {
     const about = { year: 2026, timeZone: "UTC", name: "Ann" };
     expect(tellStory([], { ...about, github: null })).toBeNull();
     expect(tellStory([], { ...about, github: { ...profile, contributions: 3 } })).toBeNull();
+  });
+  test("reviewing public PRs doesn't require a public commit", () => {
+    const story = tell([], "UTC", { ...profile, lines: { shipped: null, reviewed: 1520 } });
+    expect(story.receipt?.tokens).toBeNull();
+    expect(wordsFor("receipt", story).unit).toBe("lines added");
   });
 });
 
@@ -158,6 +163,7 @@ test("bugs and features come from whichever place saw more commits, never both",
   expect(tell([commits(50, 40)], "UTC", profile).fixes).toEqual({
     features: 50,
     fixes: 40,
+    other: 5,
     source: "chats",
   });
 });
@@ -173,7 +179,7 @@ describe("the receipt", () => {
       output: 1_000_000,
     },
   ];
-  test("counts a line as reviewed only when its approvals were on", () => {
+  test("reports PR additions only from GitHub, regardless of agent approvals", () => {
     const one = (lines: number, handsOff: number, extra: Partial<SessionSample> = {}) =>
       sample("2026-03-02T10:00:00Z", 60, {
         usage,
@@ -181,17 +187,72 @@ describe("the receipt", () => {
         habits: { interruptions: 0, planned: 0, handsOff, long: 0 },
         ...extra,
       });
-    const { receipt } = tell([
-      one(900, 1),
-      one(100, 0),
-      // A helper's lines go the same way as its owner's.
-      one(500, 0, { kind: "subagent", prompts: [] }),
-    ]);
-    expect(receipt).toMatchObject({ tokens: 39_000_000, shipped: 1_500, reviewed: 150 });
+    const sessions = [one(900, 1), one(100, 0), one(500, 0, { kind: "subagent", prompts: [] })];
+    expect(tell(sessions).receipt).toMatchObject({
+      tokens: 39_000_000,
+      shipped: 1_500,
+      reviewed: null,
+    });
+    expect(tell(sessions, "UTC", profile).receipt).toMatchObject({
+      tokens: 39_000_000,
+      shipped: 1_500,
+      reviewed: 700,
+    });
   });
   test("never estimates for someone whose chats are there", () => {
     const { receipt } = tell([sample("2026-03-02T10:00:00Z", 60, { usage })], "UTC", profile);
     expect(receipt).toMatchObject({ tokens: 13_000_000, estimated: false, shipped: null });
+  });
+  test("tracks coverage by app and separates no usage data from zero", () => {
+    const story = tell(
+      [
+        sample("2026-03-02T10:00:00Z", 60, { usage }),
+        sample("2026-03-02T10:10:00Z", 10, {
+          kind: "subagent",
+          prompts: [],
+          usage,
+          written: { lines: 6, inferred: 5, languages: {} },
+        }),
+        sample("2026-03-02T10:20:00Z", 10, { kind: "background", prompts: [], usage }),
+        sample("2026-03-03T07:45:00Z", 30, { source: "antigravity" }),
+      ],
+      "America/Los_Angeles",
+    );
+    expect(story.receipt).toMatchObject({
+      tokens: 39_000_000,
+      estimated: false,
+      shipped: 6,
+      inferred: 5,
+    });
+    expect(story.coverage).toMatchObject([
+      {
+        app: "antigravity",
+        first: "2026-03-02",
+        last: "2026-03-03",
+        tokens: null,
+        sessions: 1,
+        prompts: 1,
+      },
+      { app: "claude-code", oldPrompts: 1, tokens: 39_000_000, sessions: 1, prompts: 1, lines: 6 },
+    ]);
+    const linesOnly = tell(
+      [sample("2026-03-02T10:00:00Z", 10, { written: { lines: 5, languages: {} } })],
+      "UTC",
+      profile,
+    );
+    expect(linesOnly.receipt?.tokens).toBeNull();
+    expect(wordsFor("receipt", linesOnly).unit).toBe("lines");
+  });
+  test("marks partial GitHub results without applying them to measured tokens", () => {
+    const github = {
+      ...profile,
+      lines: { shipped: 5000, reviewed: 123, partial: true, reviewsPartial: true },
+    };
+    const only = tell([], "UTC", github).receipt;
+    const both = tell([sample("2026-03-02T10:00:00Z", 60, { usage })], "UTC", github).receipt;
+    if (!only || !both) throw new Error("No receipt");
+    expect(receiptRows(only).map((r) => r.value)).toEqual(["50,000+", "5,000+", "123+"]);
+    expect(receiptRows(both).map((r) => r.value)).toEqual(["13M", "123+"]);
   });
   test("someone who doesn't code only spent tokens", () => {
     const { receipt } = tell([sample("2026-03-02T10:00:00Z", 60, { usage })]);
@@ -211,8 +272,8 @@ describe("the receipt", () => {
     expect(shareBelow(1)).toBe(0.1);
     expect(shareBelow(1_680.45)).toBeCloseTo(0.5);
     expect(shareBelow(1e6)).toBe(0.99);
-    expect(standing({ dollars: 1, below: 0.9 })).toStartWith("Top 10% of");
-    expect(standing({ dollars: 1, below: 0.2 })).toStartWith("Cheaper than 80% of");
+    expect(standing({ dollars: 1, below: 0.9 })).toStartWith("Top 10% for spending on Viberank");
+    expect(standing({ dollars: 1, below: 0.2 })).toStartWith("Cheaper than 80% on Viberank");
   });
 });
 
@@ -311,7 +372,7 @@ describe("types", () => {
       "Yapmaxxer",
     ]);
     expect(wordsFor("cooked", told).human).toBe(
-      "Slop Cannon. Approvals off. Human reviews: zero. LGTM. With Claude Abooser traits. Tends to yapmax.",
+      "Slop Cannon. Approvals off. The enter key did overtime. With Claude Abooser traits. Tends to yapmax.",
     );
   });
   test("a habit has to stand out, or there's only the Larper", () => {
@@ -420,6 +481,7 @@ test("the server refuses fields and names it doesn't know", () => {
     { id: "acme-project" },
     { tools: { mcp__acme__run: 1 } },
     { written: { lines: 1, languages: {}, files: ["a.ts"] } },
+    { written: { lines: 1, languages: {}, inferred: 2 } },
     { written: { lines: 1, languages: { AcmeScript: 1 } } },
     {
       usage: [

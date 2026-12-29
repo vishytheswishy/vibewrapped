@@ -27,6 +27,8 @@ async function main(): Promise<void> {
   }
   console.log(["", "This is everything that was sent:", ...receipt(sessions)].join("\n  "));
   if (survey.unread.length > 0) console.log(`\nFiles it couldn't open: ${survey.unread.length}`);
+  if (survey.linesSkipped > 0)
+    console.log(`\nLog entries it couldn't read: ${survey.linesSkipped}`);
   console.log("\nDone. Go back to your browser: your story is playing there.");
 }
 

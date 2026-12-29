@@ -25,12 +25,16 @@ export type Provider = (typeof providers)[number];
 
 /**
  * Signing in is all the site needs a provider for, so the keys it hands over aren't kept.
- * GitHub's is used once first, to read their year there. Its keys start with "gho_".
+ * GitHub's is used once first, to read their year there.
  */
-const withoutKeys = async <T extends { accessToken?: string | null }>(account: T) => ({
+const withoutKeys = async <T extends { providerId?: string; accessToken?: string | null }>(
+  account: T,
+) => ({
   data: {
     ...account,
-    ...(account.accessToken?.startsWith("gho_") && (await githubYear(account.accessToken))),
+    ...(account.providerId === "github" &&
+      account.accessToken &&
+      (await githubYear(account.accessToken))),
     accessToken: null,
     refreshToken: null,
     idToken: null,

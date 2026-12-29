@@ -8,29 +8,49 @@ export interface Job {
 }
 export type Report =
   | { state: "counting"; done: number }
+  | { state: "retry"; index: number }
   | {
       state: "counted";
       sessions: SessionSample[];
-      phrase?: { phrase: string; times: number };
+      local: { phrase: string; count: number }[];
+      skipped: number;
       /** Files that changed after they were chosen, which a browser won't open. */
       unread: string[];
     };
 
-async function* chunksOf(file: File): AsyncGenerator<Uint8Array> {
+function reopen(index: number) {
+  return new Promise<File | undefined>((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = ({ data }: MessageEvent<File | undefined>) => {
+      port1.close();
+      resolve(data);
+    };
+    self.postMessage({ state: "retry", index } satisfies Report, { transfer: [port2] });
+  });
+}
+
+async function* chunksOf(file: File, index: number): AsyncGenerator<Uint8Array> {
   // Safari can't loop over a stream directly.
-  const reader = file.stream().getReader();
-  for (let next = await reader.read(); !next.done; next = await reader.read()) yield next.value;
+  let reader = file.stream().getReader();
+  const first = await reader.read().catch(async (error) => {
+    // Retry once before yielding any bytes. Replaying a partially read log would duplicate turns.
+    const fresh = await reopen(index);
+    if (!fresh) throw error;
+    reader = fresh.stream().getReader();
+    return reader.read();
+  });
+  for (let next = first; !next.done; next = await reader.read()) yield next.value;
 }
 
 const tell = (report: Report) => self.postMessage(report);
 
 self.onmessage = async ({ data: { files, year } }: MessageEvent<Job>) => {
   const logs = files.map(
-    ({ path, file }): Log => ({
+    ({ path, file }, index): Log => ({
       path,
       size: file.size,
       modified: file.lastModified,
-      chunks: () => chunksOf(file),
+      chunks: () => chunksOf(file, index),
       slice: async (from, to) => new Uint8Array(await file.slice(from, to).arrayBuffer()),
     }),
   );
@@ -43,7 +63,8 @@ self.onmessage = async ({ data: { files, year } }: MessageEvent<Job>) => {
   tell({
     state: "counted",
     sessions: survey.finish(),
-    phrase: survey.favoritePhrase(),
+    local: survey.localFavorites(),
+    skipped: survey.linesSkipped,
     unread: survey.unread,
   });
 };

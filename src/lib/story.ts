@@ -6,10 +6,11 @@ import { books, workWeeksIn } from "./human.ts";
 import type { Language } from "./languages.ts";
 import { FEWEST_DAYS, LEGEND_CONTRIBUTIONS, race } from "./legends.ts";
 import { type Note, patchNotes } from "./notes.ts";
+import { patternsOf } from "./phrases.ts";
 import { type Spend, spendOf } from "./spend.ts";
 import { comparedToday, FEWEST_CONTRIBUTIONS, type Today } from "./today.ts";
 import { masked, type Swear } from "./vocabulary.ts";
-import type { SessionSample, Source } from "./wire.ts";
+import { type SessionSample, type Source, tokensOf } from "./wire.ts";
 
 export const SCENES = [
   "intro",
@@ -22,6 +23,7 @@ export const SCENES = [
   "marathon",
   "night",
   "swarm",
+  "phrases",
   "words",
   "streak",
   "fixes",
@@ -42,6 +44,7 @@ export const SCENE_NAMES: Record<SceneId, string> = {
   marathon: "Longest session",
   night: "Latest night",
   swarm: "Most at once",
+  phrases: "Your prompt patterns",
   words: "Your top words",
   streak: "GitHub streak",
   fixes: "Bugs vs. features",
@@ -87,17 +90,31 @@ export interface Story {
   spent: { activity: Activity | "Writing" | "Chatting"; minutes: number; share: number }[] | null;
   /** Tokens written and read. `cached` is the part of the reading that was a re-read. */
   books: { fresh: number; cached: number; output: number } | null;
-  /**
-   * `reviewed` is the most of the lines a person could have looked at before they landed: the
-   * ones written with approvals on. Both are null for someone who writes no code.
-   * With only GitHub to go on, the lines are its own and `estimated` tokens are worked out
-   * from them: the size of the code, not what was spent writing it.
-   */
+  /** Per-app provenance for the owner's page and private player only. */
+  coverage: {
+    app: Source;
+    first: string;
+    last: string;
+    sessions: number;
+    prompts: number;
+    tokens: number | null;
+    cached: number;
+    output: number;
+    lines: number;
+    inferred: number;
+    oldPrompts: number;
+  }[];
+  /** Chat tokens and lines written, or an estimate of the size of public code on GitHub. */
   receipt: {
-    tokens: number;
+    tokens: number | null;
     estimated: boolean;
     shipped: number | null;
+    /** Only additions on other people's public PRs reviewed on GitHub. */
     reviewed: number | null;
+    inferred?: number;
+    commits?: number;
+    partial?: boolean;
+    reviewsPartial?: boolean;
     spend: Spend | null;
   } | null;
   /** `output` is the tokens written in that one session. */
@@ -105,6 +122,7 @@ export interface Story {
   night: { hours: number[]; peakHour: number; latest: { date: string; minute: number } } | null;
   /** `together` is the most subagents ever running at once, `sessions` the most sessions. */
   swarm: { agents: number; together: number; sessions: number } | null;
+  phrases: ReturnType<typeof patternsOf>;
   /** Most used first. `favorite` is their most used swear, already masked for print. */
   words: {
     top: { word: string; count: number }[];
@@ -115,7 +133,13 @@ export interface Story {
   /** From their GitHub calendar. `off` is days so far this year without a contribution. */
   streak: { days: number; first: string; last: string; off: number; contributions: number } | null;
   /** Commits that built or fixed something. The fuller source wins, since they can overlap. */
-  fixes: { features: number; fixes: number; source: "chats" | "github" } | null;
+  fixes: {
+    features: number;
+    fixes: number;
+    other?: number;
+    partial?: boolean;
+    source: "chats" | "github";
+  } | null;
   /** Against people building with agents this year. It has no part in `cooked`. */
   today: Today | null;
   notes: Note[] | null;
@@ -316,7 +340,7 @@ function classify(
       // A legend's worth of code, with approvals off and nobody hitting stop.
       score: (legends ?? 0) * unchecked * Math.max(0, 1 - steering / 0.12),
       kind: "Slop Cannon",
-      line: "Approvals off. Human reviews: zero. LGTM.",
+      line: "Approvals off. The enter key did overtime.",
       traits: "Slop Cannon traits",
       tends: "ship slop",
       evidence: [
@@ -425,27 +449,40 @@ export function clockTime(minute: number): string {
   return `${hour % 12 || 12}:${String(minute % 60).padStart(2, "0")} ${hour < 12 ? "am" : "pm"}`;
 }
 
-/** Lines Claude and Codex wrote, times how often they had to ask. The other apps don't say. */
-function reviewedOf(samples: SessionSample[]): number | null {
-  const known = samples.filter(({ source }) => source === "claude-code" || source === "codex");
-  const lines = sum(known.map(({ written }) => written.lines));
-  if (lines === 0) return null;
-  const asked = known.filter(({ prompts, written }) => prompts.length > 0 && written.lines > 0);
-  const looked = sum(
-    asked.map(
-      ({ prompts, written, habits }) => written.lines * (1 - habits.handsOff / prompts.length),
-    ),
-  );
-  // A helper runs with whatever its owner chose, so its lines get the same share.
-  const theirs = sum(asked.map(({ written }) => written.lines));
-  return theirs > 0 ? Math.round((lines * looked) / theirs) : null;
+function coverageOf(samples: SessionSample[], local: (at: number) => number): Story["coverage"] {
+  const date = (at: number) => dateOf(Math.floor(local(at) / DAY));
+  return [...new Set(samples.map((s) => s.source))].sort().map((app) => {
+    const all = samples.filter((s) => s.source === app);
+    const chats = all.filter((s) => s.kind === "session");
+    const work = all.filter((s) => s.kind !== "background");
+    const usage = all.flatMap((s) => s.usage);
+    return {
+      app,
+      first: date(Math.min(...all.map((s) => s.start))),
+      last: date(Math.max(...all.map((s) => s.end))),
+      sessions: chats.length,
+      prompts: sum(chats.map((s) => s.prompts.length)),
+      tokens: usage.length ? tokensOf(usage) : null,
+      cached: sum(usage.map((u) => u.cacheRead)),
+      output: sum(usage.map((u) => u.output)),
+      lines: sum(work.map((s) => s.written.lines)),
+      inferred: sum(work.map((s) => s.written.inferred ?? 0)),
+      oldPrompts: sum(chats.map((s) => (s.patterns ? 0 : s.prompts.length))),
+    };
+  });
 }
 
 /** Bugs and features from whichever place saw more of them. */
 function fixesOf(chats: Commits, github: GitHubYear | null): Story["fixes"] {
   const [most] = [
-    { features: chats.features, fixes: chats.fixes, source: "chats" as const },
-    { features: github?.features ?? 0, fixes: github?.fixes ?? 0, source: "github" as const },
+    { ...chats, source: "chats" as const },
+    {
+      features: github?.features ?? 0,
+      fixes: github?.fixes ?? 0,
+      other: github?.other,
+      partial: github?.lines?.partial,
+      source: "github" as const,
+    },
   ].toSorted((a, b) => b.features + b.fixes - (a.features + a.fixes));
   return most && most.features + most.fixes >= FEWEST_COMMITS ? most : null;
 }
@@ -455,8 +492,13 @@ function githubScenes(github: GitHubYear) {
   const { contributions, streak, daysOff, lines } = github;
   return {
     receipt:
-      lines && lines.shipped >= CODER_LINES
-        ? { ...lines, tokens: lines.shipped * TOKENS_A_LINE, estimated: true, spend: null }
+      lines && (lines.shipped || lines.reviewed)
+        ? {
+            ...lines,
+            tokens: lines.shipped ? lines.shipped * TOKENS_A_LINE : null,
+            estimated: true,
+            spend: null,
+          }
         : null,
     streak: streak && { ...streak, off: daysOff, contributions },
     percent: Math.round((contributions / LEGEND_CONTRIBUTIONS) * 100),
@@ -489,6 +531,7 @@ export function tellStory(
       year,
       name,
       days: [],
+      coverage: [],
       receipt: onGitHub.receipt,
       streak: onGitHub.streak,
       fixes,
@@ -568,11 +611,13 @@ export function tellStory(
     streak: seam?.days ?? 0,
   });
 
-  const written = samples.map((sample) => sample.written);
+  const work = samples.filter((sample) => sample.kind !== "background");
+  const written = work.map((sample) => sample.written);
   const languages: Partial<Record<Language, number>> = {};
   for (const [language, lines] of written.flatMap((one) => Object.entries(one.languages)))
     languages[language as Language] = (languages[language as Language] ?? 0) + lines;
   const lines = sum(written.map((one) => one.lines));
+  const inferred = sum(written.map((one) => one.inferred ?? 0));
   const codes = sum(Object.values(languages)) >= CODER_LINES;
   const legends = codes ? race(lines, days.length) : null;
   const today = comparedToday(
@@ -598,8 +643,9 @@ export function tellStory(
   });
 
   const commits = noCommits();
-  for (const one of samples)
+  for (const one of work)
     for (const kind of ["features", "fixes", "other"] as const) commits[kind] += one.commits[kind];
+  const commitCount = commits.features + commits.fixes + commits.other;
   const [fresh, cached] = [
     sum(usage.map((row) => row.input + row.cacheWrite)),
     sum(usage.map((row) => row.cacheRead)),
@@ -612,6 +658,7 @@ export function tellStory(
     year,
     name,
     days,
+    coverage: coverageOf(samples, local),
     intro: { first: dateOf(firstDay), last: dateOf(lastDay) },
     time: {
       sessions: sessions.length,
@@ -657,6 +704,7 @@ export function tellStory(
             sessions: peak,
           }
         : null,
+    phrases: patternsOf(sessions),
     words:
       top.length > 0 || swears.length > 0
         ? {
@@ -668,17 +716,20 @@ export function tellStory(
         : null,
     books: output > 0 ? { fresh, cached, output } : null,
     receipt:
-      output > 0
+      fresh + cached + output > 0 || lines > 0 || commitCount > 0 || profile?.lines?.reviewed
         ? {
-            tokens: fresh + cached + output,
+            tokens: usage.length ? tokensOf(usage) : null,
             estimated: false,
-            shipped: codes ? lines : null,
-            reviewed: codes ? reviewedOf(samples) : null,
+            shipped: lines || null,
+            reviewed: profile?.lines?.reviewed ?? null,
+            reviewsPartial: profile?.lines?.reviewsPartial,
+            ...(inferred && { inferred }),
+            ...((lines || commitCount) && { commits: commitCount }),
             spend: spendOf(usage, days.length),
           }
         : null,
     streak: onGitHub?.streak ?? null,
-    fixes: codes || github ? fixesOf(commits, github) : null,
+    fixes: fixesOf(commits, profile),
     today,
     notes: notes.length > 0 ? notes : null,
     cooked: null,
@@ -713,7 +764,11 @@ export function onlyScenes(story: Story, scenes: readonly SceneId[]): Story {
   const days = scenes.includes("main")
     ? story.days
     : story.days.map((day) => ({ ...day, model: null }));
-  return { ...story, ...hidden, days };
+  const phrases =
+    story.phrases && scenes.includes("phrases")
+      ? { ...story.phrases, byApp: scenes.includes("app") ? story.phrases.byApp : [] }
+      : null;
+  return { ...story, ...hidden, days, coverage: [], phrases };
 }
 
 export const scenesIn = (story: Story): SceneId[] =>

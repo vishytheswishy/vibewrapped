@@ -183,6 +183,31 @@ test("reads OpenCode 1 from a database whose changes aren't merged yet", async (
   db.close();
 });
 
+test("OpenCode shell results prefer recorded diffs and count only successful writes", async () => {
+  const root = folder();
+  const { db, chat, say } = open(join(root, "opencode.db"));
+  chat("ses_main", 0);
+  say("ses_main", 1, user, [text("start")]);
+  const input = { command: "cat > a.ts <<EOF\na\nb\nEOF" };
+  say("ses_main", 2, assistant, [
+    tool("bash", 3, 4, { input, metadata: { exit: 0 } }),
+    tool("bash", 5, 6, { input, metadata: { exit: 1 } }),
+    tool("bash", 7, 8, {
+      input,
+      metadata: { exit: 0, files: [{ filePath: "a.ts", patch: "+c" }] },
+    }),
+    tool("bash", 9, 10, {
+      input: { command: "git commit -F msg" },
+      output: "[main 123abcd] Fix tabs\n 1 file changed",
+      metadata: { exit: 0 },
+    }),
+  ]);
+  const { sessions } = await read(root);
+  expect(sessions[0]?.written).toEqual({ lines: 3, inferred: 2, languages: { TypeScript: 3 } });
+  expect(sessions[0]?.commits.fixes).toBe(1);
+  db.close();
+});
+
 test("a fork counts only what came after it", async () => {
   const root = folder();
   const { chat, say } = open(join(root, "opencode.db"));

@@ -1,6 +1,5 @@
 /**
- * The only words that may leave someone's computer, and only as counts. A project, a
- * person or a secret can't be on a list that was written before anyone ran this.
+ * Word counts are limited to these public entries. Phrase counts use a separate fixed list.
  */
 export const WORDS = `
 actually add again all alright always amazing animation annoying anything app ask asap awesome
@@ -68,12 +67,19 @@ const ALIKE: Record<string, string> = {
 };
 const words = new Set(WORDS);
 const swears = new Set<string>(SWEARS);
+const normalize = (word: string) => (Object.hasOwn(ALIKE, word) ? (ALIKE[word] ?? word) : word);
 
 /** Longer prompts are nearly always a pasted log or document, not someone talking. */
 export const LONGEST_SPEECH = 1_000;
 
+/** A word the way the lists spell it, keeping its ending. Undefined when it isn't on one. */
+export function listed(word: string): string | undefined {
+  const plain = normalize(word);
+  return entry(plain) ? plain : undefined;
+}
+
 function entry(word: string): string | undefined {
-  const plain = ALIKE[word] ?? word;
+  const plain = normalize(word);
   if (words.has(plain) || swears.has(plain)) return plain;
   const root = /^(fuck|shit|damn|bitch)(?:s|ed|er|ers|in|ing|y|ty|es)$/.exec(plain)?.[1];
   if (root) return root;
@@ -95,11 +101,12 @@ export interface Spoken {
 }
 
 /** What someone typed themselves: no code, links, paths, quoted output or long pastes. */
-function prose(text: string): string {
+export function prose(text: string): string {
   if (text.length > LONGEST_SPEECH) return "";
+  // Leave a boundary so two words either side of redacted text can't make a phrase.
   return text
-    .replace(/```[\s\S]*?(?:```|(?![\s\S]))|`[^`]*`|^\s*>.*$|\[[^\]]*\]/gm, " ")
-    .replace(/\S*(?:[/\\@_=]|\w\.\w)\S*/g, " ")
+    .replace(/```[\s\S]*?(?:```|(?![\s\S]))|`[^`]*`|^\s*>.*$|\[[^\]]*\]/gm, " \ufffc ")
+    .replace(/\S*(?:[/\\@_=]|\w\.\w)\S*/g, " \ufffc ")
     .replaceAll("’", "'")
     .toLowerCase();
 }

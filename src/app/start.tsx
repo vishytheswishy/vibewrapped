@@ -6,7 +6,7 @@ import type { Provider } from "../lib/auth.ts";
 import { tellStory } from "../lib/story.ts";
 import type { Computer } from "../ui/agent.ts";
 import { useComputer } from "../ui/computer.ts";
-import { type Counted, Folders } from "../ui/Folders.tsx";
+import { type Counted, Folders, LocalResults } from "../ui/Folders.tsx";
 import { keep } from "../ui/kept.ts";
 import { SignInButtons } from "./sign-in-buttons.tsx";
 
@@ -14,7 +14,7 @@ const Player = lazy(() => import("../story/Story.tsx").then(({ Story }) => ({ de
 
 /** Plays someone's story before they've signed in. Nothing here is sent anywhere. */
 function Preview({
-  counted: { sessions },
+  counted,
   providers,
   year,
 }: {
@@ -22,6 +22,7 @@ function Preview({
   providers: Provider[];
   year: number;
 }) {
+  const { sessions } = counted;
   const dialog = useRef<HTMLDialogElement>(null);
   const [playing, setPlaying] = useState(true);
   const story = useMemo(() => {
@@ -48,6 +49,7 @@ function Preview({
       </button>
       <p>Save it to share it and to see how you score against Linus Torvalds.</p>
       <SignInButtons providers={providers} next="/me?save=1" say="Save with" />
+      <LocalResults counted={counted} />
       <details>
         <summary>What saving sends</summary>
         <ul>
@@ -61,7 +63,10 @@ function Preview({
           ref={dialog}
           className="whole"
           aria-label="Your story"
-          onClose={() => setPlaying(false)}
+          onClose={(event) => {
+            // React also delivers the nested “How we counted” dialog's close event here.
+            if (event.target === event.currentTarget) setPlaying(false);
+          }}
         >
           {playing && (
             <Suspense fallback={<p role="status">Here it comes…</p>}>
@@ -103,7 +108,7 @@ export function Start({
     <>
       {first && <SignInButtons providers={[first]} say="Find out with" />}
       {first?.id === "github" && (
-        <p>One click. It reads your contributions and public commits, never your private code.</p>
+        <p>One click for your GitHub year. Add chats for prompt patterns and token usage.</p>
       )}
       {(computer !== "phone" || others.length > 0) && (
         <details className="more" open={!first}>
@@ -118,7 +123,7 @@ export function Start({
             />
           )}
           {computer !== "phone" && (
-            <p>It counts right here. Your chats never leave this computer.</p>
+            <p>It counts here in your browser. Your chats stay on this computer.</p>
           )}
           {others.length > 0 && <SignInButtons providers={others} quiet />}
         </details>

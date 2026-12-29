@@ -1,9 +1,11 @@
 import { randomBytes } from "node:crypto";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema.ts";
 import type { Language } from "./languages.ts";
+import { LEGEND_CONTRIBUTIONS } from "./legends.ts";
 import { onlyScenes, type SceneId, type Story, tellStory } from "./story.ts";
+import { FEWEST_CONTRIBUTIONS } from "./today.ts";
 import type { Upload } from "./wire.ts";
 
 type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
@@ -48,20 +50,38 @@ export async function saveUpload(db: Db, userId: string, body: Upload): Promise<
   if (await isLeader(db, userId, year)) await joinLeaders(db, userId, year);
 }
 
-const githubOf = (userId: typeof user.id) =>
-  and(eq(account.userId, userId), eq(account.providerId, "github"));
+/** One verified GitHub account per story, even when both work and personal logins are linked. */
+const currentGithub = (db: Db) =>
+  db
+    .selectDistinctOn([account.userId], {
+      userId: account.userId,
+      login: account.login,
+      github: account.github,
+      updatedAt: account.updatedAt,
+    })
+    .from(account)
+    .where(eq(account.providerId, "github"))
+    .orderBy(account.userId, desc(account.updatedAt), account.id)
+    .as("current_github");
+
+export async function githubOf(db: Db, userId: string) {
+  const current = currentGithub(db);
+  const [row] = await db.select().from(current).where(eq(current.userId, userId));
+  return row ?? null;
+}
 
 /** Their chats, their year on GitHub, or both. Null when there's neither. */
 export async function storyOf(db: Db, userId: string, year: number): Promise<Story | null> {
+  const current = currentGithub(db);
   const [about] = await db
     .select({
       name: user.name,
       timeZone: survey.timeZone,
-      github: account.github,
+      github: current.github,
     })
     .from(user)
     .leftJoin(survey, and(eq(survey.userId, user.id), eq(survey.year, year)))
-    .leftJoin(account, githubOf(user.id))
+    .leftJoin(current, eq(current.userId, user.id))
     .where(eq(user.id, userId));
   if (!about) return null;
   const rows = await db
@@ -133,22 +153,26 @@ const MOST_LEADERS = 100;
 
 /** The most cooked of the people who asked to be here. Nobody else is ever listed. */
 export async function leaders(db: Db, year: number): Promise<Leader[]> {
+  const current = currentGithub(db);
+  const contributions = sql<number>`(${current.github}->>'contributions')::int`;
   const rows = await db
     .select({
       name: user.name,
-      login: account.login,
-      percent: leader.percent,
+      login: current.login,
       kind: leader.kind,
-      github: account.github,
+      contributions,
       language: leader.language,
     })
     .from(leader)
     .innerJoin(user, eq(user.id, leader.userId))
-    .leftJoin(account, githubOf(user.id))
-    .where(eq(leader.year, year))
-    .orderBy(desc(leader.percent))
+    .innerJoin(current, eq(current.userId, user.id))
+    .where(and(eq(leader.year, year), gte(contributions, FEWEST_CONTRIBUTIONS)))
+    .orderBy(desc(contributions), leader.userId)
     .limit(MOST_LEADERS);
-  return rows.map(({ github, ...row }) => ({ ...row, contributions: github?.contributions ?? 0 }));
+  return rows.map((row) => ({
+    ...row,
+    percent: Math.round((row.contributions / LEGEND_CONTRIBUTIONS) * 100),
+  }));
 }
 
 export async function isLeader(db: Db, userId: string, year: number): Promise<boolean> {

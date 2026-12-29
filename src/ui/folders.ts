@@ -10,8 +10,14 @@ export const picked = (list: FileList): Found =>
     .map((file) => ({ path: file.webkitRelativePath || file.name, file }))
     .filter(({ path }) => isLog(path));
 
-const fileOf = (entry: FileSystemFileEntry) =>
-  new Promise<File>((resolve, reject) => entry.file(resolve, reject));
+// A dropped entry can provide a fresh snapshot if its app writes to the log mid-scan.
+// Folder pickers only supply Files, which can't be reopened.
+const droppedEntries = new WeakMap<File, FileSystemFileEntry>();
+async function fileOf(entry: FileSystemFileEntry) {
+  const file = await new Promise<File>((resolve, reject) => entry.file(resolve, reject));
+  droppedEntries.set(file, entry);
+  return file;
+}
 
 async function childrenOf(folder: FileSystemDirectoryEntry): Promise<FileSystemEntry[]> {
   const reader = folder.createReader();
@@ -95,8 +101,16 @@ export function countLogs(
 ): { done: Promise<Extract<Report, { state: "counted" }>>; stop: () => void } {
   const worker = new Worker(new URL("./count.worker.ts", import.meta.url), { type: "module" });
   const done = new Promise<Extract<Report, { state: "counted" }>>((resolve, reject) => {
-    worker.onmessage = ({ data }: MessageEvent<Report>) => {
+    worker.onmessage = async ({ data, ports }: MessageEvent<Report>) => {
       if (data.state === "counting") return onProgress(data.done);
+      if (data.state === "retry") {
+        const previous = job.files[data.index];
+        const entry = previous && droppedEntries.get(previous.file);
+        const fresh = entry && (await fileOf(entry).catch(() => undefined));
+        if (previous && fresh) previous.file = fresh;
+        ports[0]?.postMessage(fresh);
+        return;
+      }
       worker.terminate();
       resolve(data);
     };

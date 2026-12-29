@@ -16,13 +16,14 @@ export default async function MyStoryPage() {
   const story = await storyOf(db, person.id, YEAR);
   if (!story) redirect("/me");
   const link = await shareOf(db, person.id, YEAR);
+  const recount = story.coverage.some((one) => one.oldPrompts > 0);
   return (
     <Story
       story={story}
       actions={
-        !story.time && (
-          <Link className="button" href="/me">
-            Add your chats
+        (!story.time || recount) && (
+          <Link className="button" href="/me#chats">
+            {recount ? "Recount chats" : "Add your chats"}
           </Link>
         )
       }

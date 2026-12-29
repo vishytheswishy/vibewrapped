@@ -783,6 +783,84 @@ body:has(.page)::before {
   flex-wrap: wrap;
 }
 
+.sources,
+.github-source,
+.update-counts {
+  margin-block: 16px;
+}
+.sources summary,
+.github-source summary,
+.update-counts a {
+  color: #863415;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sources .source {
+  border-top: 2px dotted #a9a296;
+  margin-top: 12px;
+  padding-top: 12px;
+  line-height: 1.45;
+  font-size: 0.92em;
+}
+.pattern-details[open] {
+  background: #efe9fe;
+  padding: 16px;
+}
+.pattern-details div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-block: 7px;
+  border-top: 1px dotted #94849b;
+}
+.pattern-details dd {
+  margin: 0 0 0 auto;
+  font-weight: bold;
+}
+.pattern-details h3,
+details.pattern-details p {
+  margin-block: 14px;
+}
+.phrase-counts {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.phrase-counts :is(th, td) {
+  padding: 7px 0 7px 10px;
+  border-bottom: 1px dotted #94849b;
+}
+.phrase-counts tbody th {
+  font-weight: normal;
+}
+.phrase-counts th:first-child {
+  padding-left: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 420px) {
+  .phrase-counts {
+    font-size: 14px;
+  }
+  .phrase-counts :is(th, td) {
+    padding-left: 6px;
+  }
+}
+.github-source,
+.update-counts {
+  background: #ecf8e4;
+  padding: 16px;
+}
+.update-counts {
+  background: #fff5cc;
+}
+.github-source .fine {
+  margin-top: 8px;
+}
+
 .page.board {
   width: min(980px, calc(100% - 36px));
 }

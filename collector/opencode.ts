@@ -42,6 +42,7 @@ const tool = z.object({
     })
     .catch({}),
   content: z.array(z.object({ text: z.string().optional() })).catch([]),
+  output: z.string().optional().catch(undefined),
   metadata: z
     .object({
       exists: z.boolean().optional(),
@@ -215,9 +216,14 @@ export class OpenCodeReader {
     session.tool(name);
     if (start !== undefined) session.starts(start, activityFor(toolFor(name), state.input.command));
     if (end !== undefined) session.ends(end);
-    for (const { lines, path } of changes(state)) session.wrote(lines, path);
-    if (state.status === "completed" && !state.metadata.exit)
-      session.committed(state.input.command ?? "");
+    if (state.status !== "completed" || state.metadata.exit) return;
+    if (state.input.command) {
+      const output = state.output ?? state.content.map((part) => part.text ?? "").join("\n");
+      const hasDiff = state.metadata.files !== undefined || state.metadata.diff !== undefined;
+      session.shell(state.input.command, output, hasDiff ? changes(state) : undefined);
+    } else {
+      for (const { lines, path } of changes(state)) session.wrote(lines, path);
+    }
   }
 
   async #old(database: Database, chats: Map<string, Chat>): Promise<void> {

@@ -26,24 +26,33 @@ export function commitKind(subject: string): CommitKind {
 /** Blanks text out without moving anything after it. */
 const blank = (text: string) => "_".repeat(text.length);
 
-/** The kinds of the commits a shell command makes. A message kept in a file isn't counted. */
-export function commitsIn(command: string): CommitKind[] {
-  if (!command.includes("commit")) return [];
-  // Quoted text can mention a commit without making one.
-  const plain = command
+/** Keep command positions while hiding examples in quotes and here-documents. */
+export const shellSyntax = (command: string) =>
+  command
     .replace(
       /<<-?\s*(["']?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2(?=\s|\)|$)/g,
       (doc) => `<<${blank(doc.slice(2))}`,
     )
     .replace(/'[^']*'|"(?:\\[\s\S]|[^"\\])*"/g, blank);
-  return [...plain.matchAll(/\bgit\b[^\n;&|]*?\scommit\b[^\n;&|]*/g)].flatMap((found) => {
-    const call = command.slice(found.index, found.index + found[0].length);
-    const options = call.slice(call.search(/\scommit\b/));
-    if (/\s--(?:amend|dry-run|fixup)\b/.test(found[0])) return [];
+
+/** Subject when given inline, or "other" for a successful commit whose message we can't see. */
+export function commitsIn(command: string, printed = false): CommitKind[] {
+  if (!/\b(?:commit|gt)\b/.test(command)) return [];
+  const plain = shellSyntax(command);
+  const calls =
+    /(?:^|[;&|(]|\bthen|\bdo)\s*(?:[\w_]+=\S+\s+)*(?:git\s+(?:(?:-C|-c|--git-dir|--work-tree)\s+\S+\s+|--\S+\s+)*commit|gt\s+(?:create|c|modify|m))(?=\s|$|[;&|])([^\n;&|]*)/gm;
+  return [...plain.matchAll(calls)].flatMap((found) => {
+    const flags = found[1] ?? "";
+    if (/\s--(?:amend|dry-run|fixup|help)\b/.test(flags)) return [];
+    // Graphite modifies the existing commit by default.
+    if (/\bgt\s+(?:modify|m)\b/.test(found[0]) && !/\s(?:--commit\b|-\w*c)/.test(flags)) return [];
+    const end = found.index + found[0].length;
+    const options = command.slice(end - flags.length, end);
     const message =
       /<<[^\n]*\n\s*([^\n]+)/.exec(options)?.[1] ??
-      /\s(?:-[a-zA-Z]*m|--message)[\s=]*(["'])\s*([\s\S]*?)\1/.exec(options)?.[2];
-    // A message held in a variable could say anything.
-    return message && !message.startsWith("$") ? [commitKind(message)] : [];
+      /\s(?:-[a-zA-Z]*m|--message)[\s=]*(["'])\s*([\s\S]*?)\1/.exec(options)?.[2] ??
+      /\s(?:-[a-zA-Z]*m|--message)[\s=]+([^\s"']+)/.exec(options)?.[1];
+    if (message && !message.startsWith("$")) return [commitKind(message.split("\n")[0] ?? "")];
+    return printed || message || /\s(?:-\w*F|--file)\b/.test(flags) ? ["other" as const] : [];
   });
 }

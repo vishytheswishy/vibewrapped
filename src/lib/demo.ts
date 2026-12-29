@@ -1,6 +1,7 @@
 import type { Activity } from "./activities.ts";
 import { noCommits } from "./commits.ts";
 import type { Tool } from "./names.ts";
+import { PHRASES } from "./phrases.ts";
 import { type Story, tellStory } from "./story.ts";
 import type { SessionSample } from "./wire.ts";
 
@@ -64,6 +65,7 @@ export function demoSamples(): SessionSample[] {
         },
       ];
       const said = (rate: number) => Math.round(prompts.length * rate);
+      const shipIt = said(model.startsWith("GPT") ? 0.08 : 0.17);
       const many = (rate: number) => Math.round((length / 60) * rate * between(0.5, 1.5));
       const tools: Partial<Record<Tool, number>> = {
         Shell: many(1.1),
@@ -107,14 +109,28 @@ export function demoSamples(): SessionSample[] {
           handsOff: Math.floor(prompts.length * (late ? 1 : 0.9)),
           long: said(0.05),
         },
+        patterns: {
+          eligible: prompts.length,
+          short: said(0.24),
+          questions: said(0.31),
+          hits: [
+            [PHRASES.indexOf("ship it"), shipIt, said(0.06), said(0.04)],
+            [PHRASES.indexOf("can you"), said(0.18), said(0.16), 0],
+            [PHRASES.indexOf("try again"), said(0.07), said(0.04), 0],
+            [PHRASES.indexOf("looks good"), said(0.05), said(0.05), 0],
+          ].filter(([, hits]) => hits) as [number, number, number, number][],
+        },
         spoken: {
           words: {
             "let's": said(0.28),
             please: said(0.19),
             fix: said(0.35),
             why: said(0.12),
-            ship: said(0.08),
+            ship: shipIt + said(0.03),
+            try: said(0.09),
             again: said(0.1),
+            look: said(0.07),
+            good: said(0.09),
             wait: said(0.06),
             clean: said(0.05),
           },

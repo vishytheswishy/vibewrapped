@@ -4,7 +4,7 @@
  */
 import { Database } from "bun:sqlite";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
@@ -33,6 +33,44 @@ function check(what: string, ok: unknown): void {
 
 /** Stands in for a sign-in provider. Whoever `person` names is who signs in. */
 let person = { sub: "ann", name: "Ann Example" };
+let github = { id: 101, login: "example-work", totalContributions: 7 };
+
+/** The same mock issuer handles the GitHub endpoints used by the server. */
+async function githubResponse(request: Request, path: string) {
+  const { id, login, totalContributions } = github;
+  const email = `${login}@example.com`;
+  if (path === "/login/oauth/access_token")
+    return Response.json({
+      access_token: "fixture",
+      token_type: "bearer",
+      scope: "read:user,user:email",
+    });
+  if (path === "/user") return Response.json({ id, login, name: "Gail Example", email });
+  if (path === "/user/emails") return Response.json([{ email, primary: true, verified: true }]);
+  if (path === "/graphql") {
+    const { query } = (await request.json()) as { query: string };
+    const contributionsCollection = query.includes("contributionCalendar")
+      ? {
+          contributionCalendar: {
+            totalContributions,
+            weeks: [
+              { contributionDays: [{ date: "2026-01-05", contributionCount: totalContributions }] },
+            ],
+          },
+        }
+      : query.includes("pullRequestReviewContributions")
+        ? {
+            pullRequestReviewContributions: {
+              nodes: [],
+              pageInfo: { hasNextPage: false, endCursor: null },
+            },
+          }
+        : { totalRepositoriesWithContributedCommits: 0, commitContributionsByRepository: [] };
+    return Response.json({ data: { viewer: { id: String(id), login, contributionsCollection } } });
+  }
+  return new Response("Unexpected route", { status: 404 });
+}
+
 async function provider() {
   const { publicKey, privateKey } = await generateKeyPair("RS256");
   const jwk = { ...(await exportJWK(publicKey)), kid: "one", alg: "RS256", use: "sig" };
@@ -41,6 +79,8 @@ async function provider() {
     port: 3912,
     async fetch(request) {
       const url = new URL(request.url);
+      if (url.pathname.startsWith("/github/"))
+        return githubResponse(request, url.pathname.slice(7));
       if (url.pathname === "/.well-known/openid-configuration")
         return Response.json({
           issuer: ISSUER,
@@ -107,7 +147,11 @@ function inventClaude(folderOf: (session: string) => string, path: string, first
         {
           ...user,
           timestamp: at(turn * 4),
-          message: { role: "user", content: "please build the hush-hush thing" },
+          message: {
+            role: "user",
+            content:
+              turn % 2 ? "ship it!" : "Can you please simplify the mobile button for hush-hush?",
+          },
         },
         {
           ...base,
@@ -220,6 +264,7 @@ async function dropFolder(page: Page, folder: string) {
 
 const signIn = async (page: Page) => {
   await page.goto(SITE);
+  await page.locator(".more > summary").click();
   await page
     .getByRole("button", { name: /ChatGPT/ })
     .first()
@@ -244,20 +289,48 @@ try {
     if (i > 50) throw new Error("Postgres didn't start.");
     await Bun.sleep(200);
   }
-  run("bun", ["scripts/migrate.ts"], { DATABASE_URL });
+  run("bun", ["scripts/migrate.ts"], { DATABASE_URL, DATABASE_URL_UNPOOLED: DATABASE_URL });
   const oidc = await provider();
-  const server = spawn("bunx", ["next", "start", "-p", "3911"], {
-    env: {
-      ...process.env,
-      DATABASE_URL,
-      BETTER_AUTH_URL: SITE,
-      BETTER_AUTH_SECRET: "only-for-this-test-only-for-this-test",
-      CHATGPT_CLIENT_ID: "test",
-      CHATGPT_CLIENT_SECRET: "test",
-      CHATGPT_DISCOVERY_URL: `${ISSUER}/.well-known/openid-configuration`,
+  const fixture = join(root, "github.cjs");
+  writeFileSync(
+    fixture,
+    `
+    const original = global.fetch;
+    global.fetch = (input, init) => {
+      const url = new URL(input.url ?? input);
+      if (["github.com","api.github.com"].includes(url.hostname))
+        return original("${ISSUER}/github" + url.pathname, init);
+      return original(input, init);
+    };`,
+  );
+  const server = spawn(
+    "node",
+    [
+      "--require",
+      fixture,
+      "node_modules/next/dist/bin/next",
+      "start",
+      "-p",
+      "3911",
+      "-H",
+      "127.0.0.1",
+    ],
+    {
+      env: {
+        ...process.env,
+        DATABASE_URL,
+        BETTER_AUTH_URL: SITE,
+        BETTER_AUTH_SECRET: "only-for-this-test-only-for-this-test",
+        GITHUB_CLIENT_ID: "test",
+        GITHUB_CLIENT_SECRET: "test",
+        GOOGLE_CLIENT_ID: "",
+        CHATGPT_CLIENT_ID: "test",
+        CHATGPT_CLIENT_SECRET: "test",
+        CHATGPT_DISCOVERY_URL: `${ISSUER}/.well-known/openid-configuration`,
+      },
+      stdio: ["ignore", "inherit", "inherit"],
     },
-    stdio: ["ignore", "inherit", "inherit"],
-  });
+  );
   running.push(server);
   for (let i = 0; !(await fetch(SITE).catch(() => null))?.ok; i += 1) {
     if (i > 100) throw new Error("The site didn't start.");
@@ -310,10 +383,15 @@ try {
   await dropFolder(ann, codex);
   await receipt.getByText("21 sessions").waitFor();
   check("picking one app and dropping another adds them up", true);
+  appendFileSync(join(codex, "2026/11/02/rollout-2026-11-02-one.jsonl"), "\n");
   await dropFolder(ann, code);
   await ann.getByText("Counting on your computer").waitFor({ state: "detached" });
   await receipt.getByText("21 sessions").waitFor();
   check("the same folder twice counts once", true);
+  check(
+    "a changed rollout is reopened without dropping it again",
+    !(await receipt.getByRole("status").count()),
+  );
   const opencode = join(home, ".local/share/opencode");
   const open = inventOpenCode(opencode);
   await pick(ann, opencode);
@@ -334,31 +412,87 @@ try {
   await receipt.getByText("24 sessions").waitFor();
   check("choosing it again adds it back, beside Antigravity's hidden folders", true);
   check("nothing is sent before Send", sent.length === 0);
+  await receipt.getByText("More phrases, only on this computer").click();
+  check(
+    "local five-word combinations are counted",
+    await receipt.getByText(/please simplify the mobile button/).count(),
+  );
   await ann.screenshot({ path: join(shots, "receipt.png"), fullPage: true });
   await receipt.getByRole("button", { name: /send/i }).click();
   await ann.waitForURL(`${SITE}/me/story`, { timeout: 15_000 });
   check("Send goes straight into the story", sent.length === 1);
-  check("no prompt, path or project name was sent", !/hush|work|please build/i.test(sent.join()));
+  check(
+    "no prompt, phrase, path or project name was sent",
+    !/hush|work|please simplify|ship it/i.test(sent.join()),
+  );
+  check(
+    "only fixed phrase IDs and counts were sent",
+    JSON.parse(sent[0] ?? "{}").sessions.some((s: { patterns?: { hits: number[][] } }) =>
+      s.patterns?.hits.some((h) => h.length === 4 && h.every(Number.isInteger)),
+    ),
+  );
   await ann.goto(`${SITE}/me`);
+  await ann.getByText("See exact counts by app").click();
+  check(
+    "the owner can verify coverage for every app",
+    (await ann.locator(".sources .source").count()) === 4,
+  );
   await ann.screenshot({ path: join(shots, "me.png"), fullPage: true });
+  await db.query("UPDATE sample SET data = data - 'patterns' WHERE source = 'claude-code'");
+  await ann.reload();
+  await ann.getByText("Recount those chats").click();
+  check("a legacy save points to the recount", ann.url().endsWith("/me#chats"));
+  await byHand(ann);
+  await pick(ann, code);
+  await receipt.getByText("20 sessions").waitFor();
+  await receipt.getByRole("button", { name: /send/i }).click();
+  await ann.waitForURL(`${SITE}/me/story`);
+  await ann.goto(`${SITE}/me`);
+  check(
+    "recounting upgrades the same chats once and keeps other apps",
+    (await ann.getByText("Recount those chats").count()) === 0 &&
+      (await ann.getByText(/24 chats .*244 prompts/).count()),
+  );
 
   const poster = await ann.request.get(`${SITE}/api/poster`);
   check("the poster is a PNG", poster.headers()["content-type"] === "image/png");
   writeFileSync(join(shots, "poster.png"), await poster.body());
   const cards = await Promise.all(
-    ["books", "words", "nonsense"].map((card) =>
+    ["books", "words", "phrases", "nonsense"].map((card) =>
       ann.request.get(`${SITE}/api/poster?card=${card}`),
     ),
   );
   check(
     "each card has its own picture",
-    cards.map((card) => card.status()).join() === "200,200,404" &&
+    cards.map((card) => card.status()).join() === "200,200,200,404" &&
       !(await cards[0]?.body())?.equals((await cards[1]?.body()) ?? Buffer.of()),
   );
+  if (cards[2]) writeFileSync(join(shots, "phrases.png"), await cards[2].body());
   await ann.goto(`${SITE}/me/story`);
   check("the story plays", await ann.getByText(/Ann Example|2026/).count());
+  for (let i = 0; i < 18 && !(await ann.locator("#phrases").count()); i++) {
+    await ann.getByRole("button", { name: "Next card" }).click();
+  }
+  await ann
+    .getByRole("heading", { name: /ship it 120 prompts in 20 chats/i })
+    .waitFor({ state: "attached" });
+  await ann.getByRole("button", { name: "How we counted" }).click();
+  check(
+    "the signature phrase, opening move and explanation agree",
+    await ann
+      .getByRole("dialog")
+      .getByText(/Started with “can you”/)
+      .count(),
+  );
+  const row = ann.getByRole("row").filter({ hasText: "ship it" });
+  check(
+    "each phrase shows its prompt, opening and standalone counts",
+    (await row.getByRole("cell").allTextContents()).join() === "120,120,120",
+  );
 
   await ann.goto(`${SITE}/me`);
+  const phrases = ann.locator('input[value="phrases"]');
+  check("prompt patterns are private by default", !(await phrases.isChecked()));
   check(
     "notes are off by default",
     !(await ann
@@ -371,7 +505,21 @@ try {
   await address.waitFor();
   const link = (await address.textContent())?.trim() ?? "";
   const stranger = await (await browser.newContext()).newPage();
-  check("a stranger can watch the link", (await stranger.goto(link))?.status() === 200);
+  const shared = await stranger.goto(link);
+  check("a stranger can watch the link", shared?.status() === 200);
+  check(
+    "no phrases or per-app coverage reach the default link",
+    !/ship it|oldPrompts/i.test((await shared?.text()) ?? ""),
+  );
+  await phrases.check();
+  await Promise.all([
+    ann.waitForResponse((r) => r.request().method() === "POST" && r.url() === `${SITE}/me`),
+    ann.getByRole("button", { name: "Save cards" }).click(),
+  ]);
+  check(
+    "the same link can include patterns by choice",
+    /ship it/i.test((await (await stranger.reload())?.text()) ?? ""),
+  );
   const image = await stranger.locator('meta[property="og:image"]').first().getAttribute("content");
   const preview = await stranger.request.get(image ?? "");
   check("the link unfurls with an image", preview.headers()["content-type"] === "image/png");
@@ -452,6 +600,13 @@ try {
   await dan.waitForTimeout(3_000);
   await dan.screenshot({ path: join(shots, "signed-out.png") });
   check("dropping a home folder plays a story, signed out and with nothing sent", !saved.length);
+  await dan.getByRole("button", { name: "How we counted" }).click();
+  await dan.getByRole("button", { name: "Close explanation" }).click();
+  await dan.locator(".whole .player").waitFor();
+  check(
+    "closing the explanation keeps the preview open",
+    await dan.locator(".whole[open]").count(),
+  );
   await dan.getByRole("button", { name: "Close story" }).click();
   await dan.getByText("What saving sends").click();
   await dan.getByText("44 sessions").waitFor();
@@ -464,7 +619,14 @@ try {
     saved.filter((url) => url.endsWith("/api/upload")).length === 1,
   );
   await dan.goto(`${SITE}/me`);
-  check("and the numbers are on the page", await dan.getByText("Lines reviewed").count());
+  check(
+    "and logged tokens and lines are on the page",
+    (await dan.getByText("Tokens logged").count()) &&
+      (await dan.getByText("Lines written").count()),
+  );
+  await dan.goto(`${SITE}/me?save=1`);
+  await dan.getByRole("alert").filter({ hasText: "didn’t keep the counts" }).waitFor();
+  check("an expired preview explains how to recover", true);
 
   // Cat uses the terminal instead, on a computer with every app.
   person = { sub: "cat", name: "Cat Example" };
@@ -512,7 +674,7 @@ try {
   await phone.goto(SITE);
   check(
     "a phone gets one button and is never asked for a folder",
-    (await phone.locator(".start button").count()) === 1 &&
+    (await phone.locator(".start button:visible").count()) === 1 &&
       (await phone.locator(".drop").count()) === 0,
   );
   await signIn(phone);
@@ -548,6 +710,66 @@ try {
   await safari.locator(".receipt").getByText("20 sessions").waitFor();
   check("Safari reads Claude Code", true);
   await mac.close();
+
+  const gail = await (
+    await browser.newContext({
+      extraHTTPHeaders: { "x-forwarded-for": "203.0.113.11" },
+      viewport: { width: 390, height: 844 },
+    })
+  ).newPage();
+  const authorizations: URLSearchParams[] = [];
+  await gail.route("https://github.com/login/oauth/authorize**", async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    authorizations.push(params);
+    const back = new URL(params.get("redirect_uri") ?? "");
+    back.searchParams.set("code", crypto.randomUUID());
+    back.searchParams.set("state", params.get("state") ?? "");
+    await route.fulfill({ status: 302, headers: { location: back.href } });
+  });
+  await gail.goto(SITE);
+  await gail.getByRole("button", { name: "Find out with GitHub" }).click();
+  await gail.getByText("@example-work").waitFor();
+  check(
+    "a low-activity account explains its GitHub count",
+    await gail.getByText(/Only 7 contributions/).count(),
+  );
+  await byHand(gail);
+  await pick(gail, codex);
+  await gail.getByRole("button", { name: /send these numbers/i }).click();
+  await gail.waitForURL(`${SITE}/me/story`);
+  await gail.goto(`${SITE}/me`);
+  const switchGitHub = async (account: typeof github) => {
+    github = account;
+    await gail.getByText("Refresh or switch GitHub").click();
+    await gail.getByRole("button", { name: "Choose GitHub account" }).click();
+    await gail
+      .getByText(`${account.totalContributions.toLocaleString("en-US")} GitHub contributions`)
+      .waitFor();
+  };
+  await switchGitHub({ id: 102, login: "example-personal", totalContributions: 1830 });
+  check(
+    "switching GitHub keeps the same saved chats",
+    (await gail.getByText(/1 chat .*1 prompt/).count()) &&
+      (await gail.getByText("@example-personal").count()),
+  );
+  await gail.screenshot({ path: join(shots, "switch.png"), fullPage: true });
+  await switchGitHub({ ...github, totalContributions: 1837 });
+  await switchGitHub({ id: 101, login: "example-work", totalContributions: 8 });
+  check(
+    "switching back selects the latest refresh with no repo permissions",
+    authorizations.length === 4 &&
+      authorizations.every(
+        (p, i) =>
+          p.get("scope") === "read:user user:email" && (!i || p.get("prompt") === "select_account"),
+      ),
+  );
+  const accounts =
+    await db.query(`SELECT count(*)::int AS n, count(distinct user_id)::int AS people, count(coalesce(access_token, refresh_token, id_token))::int AS keys
+     FROM account WHERE provider_id='github' AND login IN ('example-work','example-personal')`);
+  check(
+    "two linked accounts, one person, no provider tokens",
+    accounts.rows[0].n === 2 && accounts.rows[0].people === 1 && accounts.rows[0].keys === 0,
+  );
 
   const onBoard = async () => {
     await stranger.goto(`${SITE}/leaderboard`);

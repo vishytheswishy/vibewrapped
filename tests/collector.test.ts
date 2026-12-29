@@ -209,6 +209,42 @@ describe("Claude Code", () => {
     ]);
   });
 
+  test("Claude prefers shell diffs, excludes concurrent edits and keeps no command output", async () => {
+    const one = claude(1);
+    const diff = {
+      files: [
+        { filePath: "/secret/a.ts", hunks: [{ lines: [" old", "-before", "+secret", "+new"] }] },
+        { filePath: "/secret/b.py", hunks: [{ lines: ["+added"] }] },
+      ],
+    };
+    const write = "cat > secret.ts <<END\na\nb\nc\nd\nEND";
+    const run = (id: string, command: string, result: object, failed = false) => [
+      one.answer(T(0), id, 2, use(id, "Bash", { command })),
+      one.result(T(1), id, { toolUseResult: result }, failed),
+    ];
+    const { sessions } = await read(
+      await logs({
+        [`${uuid(1)}.jsonl`]: [
+          ...run("a", write, { bashEditDiff: diff }),
+          ...run("b", write, { bashEditDiff: { ...diff, shared: true } }),
+          ...run("c", write, {}),
+          ...run("d", write, { bashEditDiff: diff }, true),
+          ...run("e", "git checkout main", { bashEditDiff: diff }),
+          ...run("f", "git commit -F secret", {
+            stdout: "[main abcdef1] Fix secret\n 1 file changed",
+          }),
+        ],
+      }),
+    );
+    expect(sessions[0]?.written).toEqual({
+      lines: 7,
+      inferred: 4,
+      languages: { Python: 1, TypeScript: 6 },
+    });
+    expect(sessions[0]?.commits.fixes).toBe(1);
+    expect(JSON.stringify(sessions)).not.toContain("secret");
+  });
+
   test("counts lines and commits only from work that succeeded", async () => {
     const one = claude(1);
     const patch = [{ lines: [" same", "-old", "+new", "+newer"] }];
@@ -254,6 +290,68 @@ describe("Claude Code", () => {
 });
 
 describe("Codex", () => {
+  test("a newer turn can't hide prompts, patches or tokens from before an upgrade", async () => {
+    const { sessions } = await read(
+      await logs({
+        "codex/sessions/rollout-a.jsonl": [
+          codexMeta(1),
+          codexRow("event_msg", T(0), { type: "task_started" }),
+          codexRow("event_msg", T(0), { type: "user_message", message: "ship it" }),
+          codexRow("response_item", T(1), {
+            type: "custom_tool_call",
+            name: "apply_patch",
+            input: "*** Begin Patch\n*** Add File: a.rs\n+fn main() {}\n*** End Patch",
+          }),
+          codexRow("event_msg", T(1), {
+            type: "token_count",
+            info: { total_token_usage: codexTokens(19), last_token_usage: codexTokens(19) },
+          }),
+          codexRow("event_msg", T(2), { type: "task_started" }),
+          codexRow("event_msg", T(2), { type: "user_message", message: "ship it" }),
+          codexRow("event_msg", T(2), {
+            type: "item_completed",
+            item: { type: "UserMessage", content: [{ text: "ship it" }] },
+          }),
+          codexRow("event_msg", T(3), {
+            type: "item_completed",
+            item: { type: "FileChange", status: "completed", changes: {} },
+          }),
+          codexRow("token_usage_record", T(3), { response_id: "r1", usage: codexTokens(10) }),
+        ],
+      }),
+    );
+    expect(sessions[0]?.prompts).toHaveLength(2);
+    expect(sessions[0]?.patterns?.hits[0]?.slice(1)).toEqual([2, 2, 2]);
+    expect(sessions[0]?.written.lines).toBe(1);
+    expect(output(sessions)).toBe(29);
+  });
+
+  test("reads mixed-format prompts once even beside newer completed items", async () => {
+    const prompt = codexRow("event_msg", T(1), { type: "user_message", message: "ship it!" });
+    const done = (item: object) => codexRow("event_msg", T(2), { type: "item_completed", item });
+    const { sessions } = await read(
+      await logs({
+        "codex/sessions/rollout-a.jsonl": [
+          codexMeta(1),
+          prompt,
+          done({
+            type: "CommandExecution",
+            command: ["sh", "-c", "cat > app.ts <<EOF\nhello\nEOF"],
+            exit_code: 0,
+          }),
+        ],
+        "codex/sessions/rollout-b.jsonl": [
+          codexMeta(2),
+          prompt,
+          done({ type: "UserMessage", content: [{ text: "ship it!" }] }),
+          done({ type: "Reasoning" }),
+        ],
+      }),
+    );
+    expect(sessions.map((s) => s.prompts.length)).toEqual([1, 1]);
+    expect(sessions.map((s) => s.patterns?.eligible)).toEqual([1, 1]);
+    expect(sessions.reduce((sum, s) => sum + (s.written.inferred ?? 0), 0)).toBe(1);
+  });
   test("counts each response once and ignores a running total that includes a parent", async () => {
     const usage = (id: string, out: number) =>
       codexRow("token_usage_record", T(2), { response_id: id, usage: codexTokens(out) });
@@ -362,7 +460,7 @@ describe("Codex", () => {
     const { sessions } = await read(
       await logs({
         "codex/sessions/rollout-a.jsonl": rows,
-        "codex/archived_sessions/rollout-a.jsonl": rows,
+        "codex/archived_sessions/rollout-a.jsonl": rows.slice(0, 2),
       }),
     );
     expect(sessions).toHaveLength(1);

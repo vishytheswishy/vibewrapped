@@ -3,7 +3,7 @@
 Your year with coding agents, told as a series of stories, and how cooked you are at the end of it. Works with
 Codex, Claude Cowork, Claude Code, OpenCode and Antigravity.
 
-One click: sign in with GitHub and your year there plays, on a phone or a computer. Your agents' chats exist only on your
+Sign in with GitHub to play your year on a phone or a computer. Your agents' chats exist only on your
 computer, so for hours, real token counts and your type, drop your home folder on the page. That needs no account to watch, and
 nothing to install.
 
@@ -11,13 +11,18 @@ nothing to install.
 
 | Source      | What it gives                                                                         | Where it works     |
 | ----------- | ------------------------------------------------------------------------------------- | ------------------ |
-| Your chats  | Hours, tokens, spending, lines, words, night shifts, subagents, commits               | Only your computer |
+| Your chats  | Hours, tokens, spending, lines, words, recurring phrases, subagents, commits          | Only your computer |
 | Your GitHub | Contributions, streak, days off, features and fixes, public lines, how cooked you are | Anywhere           |
 
-Both end up in one story, on every device you sign in on.
+Both end up in one story on every device you sign in on. On [your page](https://wrappedvibes.com/me),
+check the dates, chats, prompts, tokens and lines for each app. Add chats from each computer you used.
+Recounting an existing session replaces its earlier counts when the copy is at least as recent.
 
-GitHub tells us the size of your private work and nothing about it, so features and fixes there come from public commits.
-When your agents' own commits cover more, the story uses those instead. The two are never added up.
+The same page shows your GitHub username. Use **Refresh or switch GitHub** to refresh the count or link another login.
+Both logins then open the same story. The last GitHub login supplies the stats and any public leaderboard link.
+
+GitHub's calendar includes private contributions when visible. We classify public commit headlines and discard the text.
+The feature/fix split uses whichever source yields more classified commits. Adding the two would count some commits twice.
 
 Nothing asks an agent to do the counting, so there's no prompt to talk it into a better score. Someone who changes their own
 files or the counter can still fake what comes from their computer. They can't change GitHub's count, so that's the only one
@@ -33,13 +38,28 @@ same [counter](collector/main.ts), sends the counts and prints a receipt. The co
 numbers. It runs on Node 20 or newer. Without that, it downloads Bun into a temporary folder, checks it, and removes it
 afterwards.
 
-What saving sends: session times, token counts by model, uses of tools in 12 fixed groups, seconds per activity, how many
+Saving sends session times, token counts by model, uses of tools in 12 fixed groups, seconds per activity, how many
 lines, which public programming languages those lines were in, how many commits built something, fixed something or did neither, how
 often you cut in, used plan mode, had approvals off or wrote a long prompt, and how often you used each word on
 [a fixed public list](src/lib/vocabulary.ts), swears included. Session IDs are hashed. Any model or tool that isn't on a list
 of public names is sent as "other", and lines in a language that isn't on the list are sent without one.
 
-Prompts, replies, code, commands, commit messages, file paths, and branch and project names never leave.
+The counter never sends raw prompts, replies, code, commands, commit messages, file paths or project names.
+
+### Prompt patterns
+
+The counter looks for repeated sequences of two to five words (n-grams). It counts a phrase once per prompt, even
+when repeated, and tracks how often it started a prompt or was the whole message. It skips commands, long pastes,
+code blocks, links and paths. The signature phrase needs at least three prompts. Longer and standalone phrases get
+more weight. Shorter versions of an already selected phrase drop out.
+
+Only IDs from a [fixed public phrase list](src/lib/phrases.ts) and their counts can be saved. This can reveal
+that you sent a phrase such as “ship it” on its own. Extra combinations appear only during a local scan.
+The story also counts prompts with at most three words and those containing question marks. Older uploads have
+no word order, so you need to recount those chats to include them. The prompt card is private by default.
+
+The comparison uses your two apps with the most eligible prompts. Each needs at least 50 eligible prompts and
+five matches. A difference of at least 1.5× in the share of prompts containing the phrase gets a callout.
 
 The server refuses any field it doesn't know. A story is private until its owner makes a link, the link shows only
 the cards they pick, and it stops working when they turn it off. Deleting an account deletes everything in it.
@@ -49,7 +69,7 @@ Signing in with GitHub reads your username and the numbers in the table, once ea
 ## The leaderboard
 
 `/leaderboard` is public, and everyone on it asked to be. It ranks people who sign in with GitHub by the percentage below.
-GitHub does the counting, private work included. It counts commits, not whether they were any good.
+The board uses the last visible GitHub contribution total and requires at least 100 contributions.
 
 ## How the percentage works
 
@@ -57,7 +77,7 @@ GitHub does the counting, private work included. It counts commits, not whether 
 November 23, 2025, the year up to the day before Claude Opus 4.5 came out. By the same count, Linus Torvalds is 71% cooked.
 Yours is this year's contributions, divided by that.
 
-Without GitHub, it's the hours your agents worked, against a 40-hour week over the same days.
+Below 100 contributions or without GitHub, the score compares agent hours to a 40-hour week over the same span, with a 30-day minimum.
 
 It's a joke with real numbers, so know what it leaves out:
 
@@ -66,17 +86,22 @@ It's a joke with real numbers, so know what it leaves out:
 
 ## Tokens, lines and spending
 
-- **Lines reviewed** is the most you could have checked before they landed: the lines written with approvals on. We can't
-  see a review that happened later.
-- **With only GitHub**, lines come from your public commits (the latest 100 in each of your 25 busiest repositories, without
-  merges or commits over 2,000 lines) and from other people's public pull requests you reviewed. Tokens are then an estimate, 10
-  a line. That's the size of the code, not what it cost to write, so it gets no dollars and no Top X%.
+- **Tokens logged** add up fresh input, cache writes, cache reads and output across the available logs. Helper agents
+  and background usage count too. Apps without usage records contribute no tokens.
+- **Lines written** include additions in edits and shell diffs. When a shell reports no diff, the counter recognizes
+  literal writes to code files with `cat` and `tee`. It reports this portion separately because overwrites can include
+  unchanged lines. Individual chat edits over 2,000 lines are excluded. These counts include work that was never committed.
+- **Reviewed PR lines** count additions on other people's public pull requests you reviewed, once per PR.
+  GitHub cannot say which lines you read.
+- **Public additions** come from non-merge commits you authored on public default branches. Large changes count.
+  The counter follows history and review pages, deduplicates commits across forks, and marks partial totals with `+`.
+  Sign-in allows eight seconds, up to 100 repositories, 25 requests for history and 25 review pages.
+- **Estimated code tokens** use 10 tokens per public addition when you have only GitHub data. This approximates code
+  size. Only chat logs can supply token usage, cost estimates and a spending comparison.
 - **The dollars** are what your tokens cost at each model's list price. A subscription costs far less.
 - **Top X%** compares your average month with 1,473 developers who track their spending on
   [Viberank](https://www.viberank.app/data) (CC BY 4.0). They spend more than most people, and it's one figure across every
   app, so read it as an estimate.
-- Lines come only from an agent's edit tools, and edits over 2,000 lines are skipped, because those are mostly generated or
-  pasted.
 
 ## The types
 
@@ -108,7 +133,6 @@ what they added in public commits. It has no part in your percentage.
 - **Tokens:** each Claude message and Codex response counts once, even when a fork or subagent log repeats it.
 - **Prompts:** only what a person typed. Tool results, system messages and messages from other agents don't count.
 - **Words:** only words on the list, and only in prompts up to 1,000 characters, so pasted text doesn't talk for you.
-- **Lines:** only from edits that succeeded.
 - **Minutes per app, model and activity:** shares of the same clock, so they add up to the headline. Sessions side by side
   split the time evenly. Within a session, models split it by tokens written and activities by what the
   agent was doing, going by its tools and shell commands. Commands are only sorted on your computer and never sent. Time with

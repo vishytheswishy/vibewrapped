@@ -1,6 +1,7 @@
 import { ACTIVITIES } from "../src/lib/activities.ts";
+import { PHRASES } from "../src/lib/phrases.ts";
 import { SWEARS, WORDS } from "../src/lib/vocabulary.ts";
-import type { SessionSample, Upload } from "../src/lib/wire.ts";
+import { type SessionSample, tokensOf, type Upload } from "../src/lib/wire.ts";
 
 const whole = (n: number) => Math.round(n).toLocaleString("en-US");
 const count = (n: number, one: string) => `${whole(n)} ${one}${n === 1 ? "" : "s"}`;
@@ -10,13 +11,17 @@ const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 export function receipt(sessions: SessionSample[]): string[] {
   const sum = (of: (one: SessionSample) => number) => sessions.reduce((all, s) => all + of(s), 0);
   const only = (kind: SessionSample["kind"]) => sum((one) => (one.kind === kind ? 1 : 0));
+  const usage = sessions.flatMap((s) => s.usage);
+  const output = usage.reduce((total, row) => total + row.output, 0);
   return [
     `${count(only("session"), "session")} and ${count(only("subagent"), "helper agent")}: scrambled IDs and times`,
     `${count(
       sum((one) => one.prompts.length),
       "prompt",
     )}: when, never what`,
-    `${whole(sum((one) => one.usage.reduce((all, row) => all + row.output, 0)))} tokens written, by day and public model name`,
+    usage.length
+      ? `${count(tokensOf(usage), "token")} logged, including ${whole(output)} written. Input, output, cache reads and writes by day and public model name.`
+      : "These chats have no token records.",
     "How often it used each of 12 fixed groups of tools, such as Web and Edit",
     `How long it spent on each of ${ACTIVITIES.length} activities, such as Coding and Research`,
     `${count(
@@ -29,7 +34,8 @@ export function receipt(sessions: SessionSample[]): string[] {
       "commit",
     )}: how many built something and how many fixed something`,
     "How many times you cut in, used plan mode, had approvals off or wrote a long prompt",
-    `How often you used each of ${WORDS.length} everyday words and ${SWEARS.length} swears. No other word is sent`,
+    `Counts for ${WORDS.length} everyday words, ${SWEARS.length} swears and ${PHRASES.length} fixed phrases, including how often a phrase opened a prompt or stood alone`,
+    "How many prompts had three words or fewer, or contained a question mark",
     `Your time zone, ${zone()}`,
   ];
 }

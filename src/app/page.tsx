@@ -11,7 +11,7 @@ import { Credit, Logo, repository } from "../ui/Logo.tsx";
 import { Start } from "./start.tsx";
 import { Toaster } from "./toaster.tsx";
 
-const sample = onlyScenes(demoStory(), ["time", "app", "books", "swarm", "cooked"]);
+const sample = onlyScenes(demoStory(), ["time", "app", "books", "phrases", "swarm", "cooked"]);
 
 const APPS = [
   ["Claude", "claude"],

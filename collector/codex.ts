@@ -39,6 +39,7 @@ const ran = z.object({
   /** The command is the last part, after the shell. */
   command: z.array(z.string()).transform((parts) => parts.at(-1) ?? ""),
   exit_code: z.number().nullish(),
+  aggregated_output: z.string().nullish(),
 });
 
 const linesIn = ({ type, unified_diff, content }: z.infer<typeof change>) =>
@@ -171,13 +172,39 @@ export class CodexReader {
     let handsOff = false;
     let runningTotal = -1;
     let sawRecord = false;
-    let sawItem = false;
-    // Newer versions write both an old and a new record of the same thing. The old
-    // ones are kept aside and used only when a file has nothing newer.
+    let sawUserItem = false;
+    let sawToolItem = false;
+    // A chat may span an upgrade. Within each turn, prefer completed items and
+    // response usage to their older echoes, independently for each kind of record.
     const olderUsage: [number, string, Tokens][] = [];
     const olderTools: [number, string][] = [];
     const olderPatches: string[] = [];
     const olderPrompts: [number, string, boolean][] = [];
+    const finishTurn = () => {
+      if (head && (olderUsage.length || olderTools.length || olderPrompts.length)) {
+        const session = this.survey.session(
+          "codex",
+          head.id.toLowerCase(),
+          kinds.parse(head.source),
+        );
+        if (!sawRecord)
+          for (const [ms, name, tokens] of olderUsage) session.spend(ms, name, tokens);
+        if (!sawToolItem) {
+          for (const [ms, name] of olderTools) {
+            session.tool(name);
+            session.ends(ms, activityFor(toolFor(name)));
+          }
+          for (const patch of olderPatches)
+            for (const part of patch.split(/^\*\*\* (?:Add|Update) File: /m).slice(1))
+              session.wrote(plusLines(part), part.slice(0, part.indexOf("\n")).trim());
+        }
+        if (!sawUserItem && session.kind === "session") {
+          for (const [ms, words, off] of olderPrompts) session.prompt(ms, words, { handsOff: off });
+        }
+      }
+      olderUsage.length = olderTools.length = olderPatches.length = olderPrompts.length = 0;
+      sawRecord = sawToolItem = sawUserItem = false;
+    };
 
     for await (const line of linesWith(chunks, MARKERS)) {
       let json: unknown;
@@ -228,19 +255,23 @@ export class CodexReader {
       }
       const event = entry.payload;
       switch (event.type) {
+        case "task_started":
+          finishTurn();
+          break;
         case "item_completed":
-          sawItem = true;
           if (event.item.type === "UserMessage") {
+            sawUserItem = true;
             const said = text.safeParse(event.item.content);
             if (session.kind === "session") {
               const words = said.success ? said.data.map((part) => part.text ?? "").join("\n") : "";
               session.prompt(ms, words, { handsOff });
             }
           } else if (!NOT_TOOLS.has(event.item.type)) {
+            sawToolItem = true;
             session.tool(event.item.type);
             const { data: run } = ran.safeParse(event.item);
             session.ends(ms, activityFor(toolFor(event.item.type), run?.command));
-            if (run?.exit_code === 0) session.committed(run.command);
+            if (run?.exit_code === 0) session.shell(run.command, run.aggregated_output ?? "");
             const { data: patch } = patched.safeParse(event.item);
             for (const [path, one] of Object.entries(patch?.changes ?? {}))
               session.wrote(linesIn(one), path);
@@ -269,23 +300,6 @@ export class CodexReader {
       }
     }
 
-    if (!head) return;
-    const [firstUsage] = olderUsage;
-    const [firstPrompt] = olderPrompts;
-    if (!sawRecord && !firstUsage && !firstPrompt && olderTools.length === 0) return;
-    const session = this.survey.session("codex", head.id.toLowerCase(), kinds.parse(head.source));
-    if (!sawRecord) for (const [ms, name, tokens] of olderUsage) session.spend(ms, name, tokens);
-    if (!sawItem) {
-      for (const [ms, name] of olderTools) {
-        session.tool(name);
-        session.ends(ms, activityFor(toolFor(name)));
-      }
-      for (const patch of olderPatches)
-        for (const part of patch.split(/^\*\*\* (?:Add|Update) File: /m).slice(1))
-          session.wrote(plusLines(part), part.slice(0, part.indexOf("\n")).trim());
-      if (session.kind === "session") {
-        for (const [ms, words, off] of olderPrompts) session.prompt(ms, words, { handsOff: off });
-      }
-    }
+    finishTurn();
   }
 }

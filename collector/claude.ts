@@ -28,8 +28,23 @@ const input = z
   .partial()
   .catch({});
 
-const patched = z
-  .object({ structuredPatch: z.array(z.object({ lines: z.array(z.string()) })) })
+const hunks = z.array(z.object({ lines: z.array(z.string()) }));
+
+/** What a tool did. Only read to count lines and commits. */
+const outcome = z
+  .object({
+    structuredPatch: hunks.optional().catch(undefined),
+    stdout: z.string().optional().catch(undefined),
+    /** What a shell command changed. Older versions don't say. */
+    bashEditDiff: z
+      .object({
+        files: z.array(z.object({ filePath: z.string(), hunks })),
+        /** Another agent was changing the same files, so it might be theirs. */
+        shared: z.boolean().optional(),
+      })
+      .optional()
+      .catch(undefined),
+  })
   .nullish()
   .catch(null);
 
@@ -46,7 +61,7 @@ const row = z.object({
   promptSource: z.string().nullish(),
   /** Set on every row a forked session copied from the one it came from. */
   forkedFrom: z.object({ sessionId: z.string(), messageUuid: z.string() }).nullish(),
-  toolUseResult: patched,
+  toolUseResult: outcome,
   message: z.object({
     id: z.string().optional(),
     model: z.string().optional(),
@@ -123,6 +138,9 @@ function planOf(name: string, asked: z.infer<typeof input>): Plan {
     command: asked.command ?? "",
   };
 }
+
+const added = (patch: z.infer<typeof hunks>) =>
+  plusLines(patch.flatMap((hunk) => hunk.lines).join("\n"));
 
 function promptText(entry: Row): string | undefined {
   const { content } = entry.message;
@@ -254,10 +272,17 @@ export class ClaudeReader {
       if (!plan) continue;
       this.#pending.delete(id);
       if (failed) continue;
-      session.committed(plan.command);
-      // The patch is exact, where a rewritten file would count every line again.
-      const patch = entry.toolUseResult?.structuredPatch.flatMap((hunk) => hunk.lines) ?? [];
-      session.wrote(patch.length > 0 ? plusLines(patch.join("\n")) : plan.lines, plan.path);
+      const result = entry.toolUseResult;
+      if (plan.command) {
+        const diff = result?.bashEditDiff;
+        const changes = diff?.shared
+          ? []
+          : diff?.files.map((file) => ({ path: file.filePath, lines: added(file.hunks) }));
+        session.shell(plan.command, result?.stdout, changes);
+      } else {
+        const patch = result?.structuredPatch;
+        session.wrote(patch?.length ? added(patch) : plan.lines, plan.path);
+      }
     }
   }
 

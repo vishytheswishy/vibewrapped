@@ -7,6 +7,7 @@ import * as schema from "../src/db/schema.ts";
 import { demoSamples } from "../src/lib/demo.ts";
 import {
   closeShare,
+  githubOf,
   isLeader,
   joinLeaders,
   leaders,
@@ -109,6 +110,51 @@ test("someone with only GitHub has a story, and sharing it works", async () => {
 });
 
 describe("the leaderboard", () => {
+  test("the last GitHub account used supplies the story and a single leaderboard row", async () => {
+    await saveUpload(db, "ann", body(first));
+    await onGitHub("ann", 500);
+    await joinLeaders(db, "ann", 2026);
+    await db.insert(schema.account).values({
+      id: "personal",
+      accountId: "personal",
+      providerId: "github",
+      userId: "ann",
+      login: "ann-personal",
+      updatedAt: new Date(Date.now() + 60_000),
+      github: {
+        contributions: 4_000,
+        streak: null,
+        daysOff: 0,
+        features: 0,
+        fixes: 0,
+        lines: null,
+      },
+    });
+    const story = await storyOf(db, "ann", 2026);
+    expect(story?.time?.sessions).toBe(1);
+    expect(story?.today?.you.value).toBe(4_000);
+    expect((await githubOf(db, "ann"))?.login).toBe("ann-personal");
+    expect(await leaders(db, 2026)).toMatchObject([
+      { login: "ann-personal", contributions: 4_000, percent: story?.cooked?.percent },
+    ]);
+    await db
+      .update(schema.account)
+      .set({ updatedAt: new Date(Date.now() + 120_000) })
+      .where(eq(schema.account.id, "ann"));
+    expect((await storyOf(db, "ann", 2026))?.today?.you.value).toBe(500);
+    expect((await leaders(db, 2026)).map((row) => row.login)).toEqual(["ann-gh"]);
+    await db.insert(schema.account).values({
+      id: "missing",
+      accountId: "missing",
+      providerId: "github",
+      userId: "ann",
+      updatedAt: new Date(Date.now() + 180_000),
+    });
+    expect((await githubOf(db, "ann"))?.github).toBeNull();
+    expect((await storyOf(db, "ann", 2026))?.cooked?.basis).toBe("hours");
+    expect(await leaders(db, 2026)).toEqual([]);
+    expect(await githubOf(db, "bob")).toBeNull();
+  });
   const coder = (lines: number): SessionSample => ({
     ...first,
     written: { lines, languages: { Rust: lines } },

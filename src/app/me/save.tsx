@@ -13,6 +13,10 @@ export function Save({ year }: { year: number }) {
     setProblem(undefined);
     try {
       const sessions = await kept().catch(() => []);
+      if (!sessions.length) {
+        router.replace("/me?recount=1#chats");
+        return;
+      }
       await send(sessions, year);
       await forget().catch(() => {});
       router.replace("/me/story");

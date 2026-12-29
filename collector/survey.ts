@@ -1,12 +1,14 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import type { Activity } from "../src/lib/activities.ts";
-import { type Commits, commitsIn, noCommits } from "../src/lib/commits.ts";
+import { type Commits, noCommits } from "../src/lib/commits.ts";
 import { type Language, languageOf } from "../src/lib/languages.ts";
 import { TOO_BIG } from "../src/lib/legends.ts";
 import { modelFor, type Tool, toolFor } from "../src/lib/names.ts";
+import { bestPhrases, type Hit, hearPrompt, printed, zero } from "../src/lib/phrases.ts";
+import { commitsMade, movesWork, writtenBy } from "../src/lib/shell.ts";
 import { isLong, type Spoken, type Swear, vocabulary } from "../src/lib/vocabulary.ts";
-import type { SessionSample, Source } from "../src/lib/wire.ts";
+import type { Patterns, SessionSample, Source } from "../src/lib/wire.ts";
 
 /** A pause longer than this ends a stretch of active time. */
 export const GAP_SECONDS = 5 * 60;
@@ -61,7 +63,7 @@ export function stretches(seconds: number[]): [number, number][] {
 }
 
 /** Text the harness wraps around a prompt isn't something the person typed. */
-const spoken = (text: string) => text.replace(/<([\w-]+)[^>]*>[\s\S]*?<\/\1>/g, " ").trim();
+const spoken = (text: string) => text.replace(/<([\w-]+)[^>]*>[\s\S]*?<\/\1>/g, " \ufffc ").trim();
 
 /** Lines in a new text that weren't in the old one. */
 export function linesAdded(before: string, after: string): number {
@@ -84,7 +86,7 @@ export const plusLines = (patch: string) => patch.match(/^\+(?!\+\+ )/gm)?.lengt
  * requests and finished tasks, as if the person had sent them. Nobody typed these.
  */
 const PASSED_ON =
-  /^\s*(?:\[T3 Code: |<cross-session-message |Act as the [\w-]+ sub-agent for this task\.|Update on pull request #\d+ \(http|Pull request #\d+ \(http|Delegated task node:|Background command completed \(exit |Note: the T3 server restarted|T3 Code stopped watching pull request #|Continue where you left off\. Your last turn )/;
+  /^\s*(?:\[T3 Code: |\[Historical (?:user|assistant);|Context handoff \(full_thread_summary\)|<cross-session-message |Act as the [\w-]+ sub-agent for this task\.|Update on pull request #\d+ \(http|Pull request #\d+ \(http|Delegated task node:|Background command completed \(exit |Note: the T3 server restarted|T3 Code stopped watching pull request #|Continue where you left off\. Your last turn )/;
 
 /** Something happened: a tool started or finished, someone typed, or the agent said something. */
 interface Moment {
@@ -138,9 +140,12 @@ export class Session {
   readonly #usage = new Map<string, Tokens & { day: string; model: string }>();
   readonly #tools = new Map<Tool, number>();
   #lines = 0;
+  #inferred = 0;
   readonly #languages = new Map<Language, number>();
   readonly #commits: Commits = noCommits();
   readonly #spoken: Spoken = { words: {}, swears: {} };
+  readonly #patterns: Patterns = { eligible: 0, short: 0, questions: 0, hits: [] };
+  readonly #hits = new Map<number, Hit>();
   #orders = 0;
   readonly #habits = { interruptions: 0, planned: 0, handsOff: 0, long: 0 };
 
@@ -177,7 +182,14 @@ export class Session {
     if (planned) this.#habits.planned += 1;
     if (handsOff) this.#habits.handsOff += 1;
     if (isLong(said)) this.#habits.long += 1;
-    this.survey.hear(said);
+    if (this.kind === "session") {
+      const prompt = hearPrompt(said, this.#hits, this.survey.localPhrases);
+      if (prompt) {
+        this.#patterns.eligible++;
+        if (prompt.size <= 3) this.#patterns.short++;
+        if (prompt.question) this.#patterns.questions++;
+      }
+    }
     const { words, swears } = vocabulary(said);
     for (const [word, times] of Object.entries(words))
       this.#spoken.words[word] = (this.#spoken.words[word] ?? 0) + times;
@@ -195,16 +207,26 @@ export class Session {
   }
 
   /** The path picks a language from its ending, and goes no further. */
-  wrote(lines: number, path: string): void {
-    if (lines === 0 || lines > TOO_BIG) return;
+  wrote(lines: number, path: string, inferred = false): void {
+    if (this.kind === "background" || lines === 0 || lines > TOO_BIG) return;
     this.#lines += lines;
+    if (inferred) this.#inferred += lines;
     const language = languageOf(path);
     if (language) this.#languages.set(language, (this.#languages.get(language) ?? 0) + lines);
   }
 
+  /** Prefer an observed diff. Never count both the command and its result. */
+  shell(command: string, output = "", changes?: { path: string; lines: number }[]): void {
+    this.committed(command, output);
+    if (movesWork(command)) return;
+    for (const { path, lines } of changes ?? writtenBy(command))
+      this.wrote(lines, path, changes === undefined);
+  }
+
   /** A command that worked. Only what kind of commits it made is kept. */
-  committed(command: string): void {
-    for (const kind of commitsIn(command)) this.#commits[kind] += 1;
+  committed(command: string, output = ""): void {
+    if (this.kind === "background") return;
+    for (const kind of commitsMade(command, output, this.survey.shas)) this.#commits[kind] += 1;
   }
 
   spend(ms: number, rawModel: string, tokens: Tokens): void {
@@ -250,10 +272,25 @@ export class Session {
       ),
       tools: Object.fromEntries(this.#tools),
       spent: secondsByActivity(moments),
-      written: { lines: this.#lines, languages: Object.fromEntries(this.#languages) },
+      written: {
+        lines: this.#lines,
+        languages: Object.fromEntries(this.#languages),
+        ...(this.#inferred && { inferred: this.#inferred }),
+      },
       commits: { ...this.#commits },
       habits: { ...this.#habits },
       spoken: person ? this.#spoken : { words: {}, swears: {} },
+      patterns: person
+        ? {
+            ...this.#patterns,
+            hits: [...this.#hits].map(([id, { count, starts, whole }]) => [
+              id,
+              count,
+              starts,
+              whole,
+            ]),
+          }
+        : undefined,
     };
   }
 }
@@ -261,7 +298,9 @@ export class Session {
 /** Everything found on this computer for one year. */
 export class Survey {
   readonly #sessions = new Map<string, Session>();
-  readonly #phrases = new Map<string, number>();
+  readonly localPhrases = new Map<string, number>();
+  /** Commits already counted. They stay here. */
+  readonly shas = new Set<string>();
   filesRead = 0;
   linesSkipped = 0;
   /** Logs that couldn't be opened. Browsers refuse one that changed after it was chosen. */
@@ -283,16 +322,12 @@ export class Survey {
     return made;
   }
 
-  hear(said: string): void {
-    const phrase = said.toLowerCase().replace(/\s+/g, " ");
-    if (phrase.length < 2 || phrase.length > 60 || phrase.startsWith("/")) return;
-    this.#phrases.set(phrase, (this.#phrases.get(phrase) ?? 0) + 1);
-  }
-
-  /** Shown on the page and never put in an upload. */
-  favoritePhrase(): { phrase: string; times: number } | undefined {
-    const top = [...this.#phrases].toSorted((a, b) => b[1] - a[1])[0];
-    return top && top[1] >= 3 ? { phrase: top[0], times: top[1] } : undefined;
+  /** Extra n-grams for this browser only. Never part of a session or an upload. */
+  localFavorites() {
+    return bestPhrases(
+      [...this.localPhrases].map(([phrase, count]) => ({ ...zero(), phrase, count })),
+      5,
+    ).map(({ phrase, count }) => ({ phrase: printed(phrase), count }));
   }
 
   finish(): SessionSample[] {

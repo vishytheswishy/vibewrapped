@@ -7,6 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { count, n } from "../story/words.ts";
 import type { Computer } from "./agent.ts";
 import type { Report } from "./count.worker.ts";
 import { added, countLogs, dropped, type Found, picked } from "./folders.ts";
@@ -91,6 +92,38 @@ const STEPS: Record<Exclude<Computer, "phone">, string[]> = {
 };
 
 export type Counted = Extract<Report, { state: "counted" }>;
+
+/** Anything here stays in memory on the device that read the chats. */
+export function LocalResults({ counted }: { counted: Counted }) {
+  const { unread, skipped, local } = counted;
+  return (
+    <>
+      {unread.length > 0 && (
+        <p role="status">
+          {unread.length === 1 ? "One file" : count(unread.length, "file")} changed after you chose
+          the folder. Quit the app and choose the folder again to include{" "}
+          {unread.length === 1 ? "it" : "them"}.
+        </p>
+      )}
+      {skipped > 0 && (
+        <p role="status">Skipped {count(skipped, "log entry", "log entries")} we couldn't read.</p>
+      )}
+      {local.length > 0 && (
+        <details>
+          <summary>More phrases, only on this computer</summary>
+          <p className="fine">These combinations stay out of your saved story and share link.</p>
+          <ul>
+            {local.map(({ phrase, count }) => (
+              <li key={phrase}>
+                “{phrase}” · {n(count)} prompts
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
+  );
+}
 
 type State =
   | { at: "choosing"; problem?: string }
