@@ -3,6 +3,7 @@ import { uploadsOf } from "../collector/receipt.ts";
 import { Survey } from "../collector/survey.ts";
 import { demoSamples } from "../src/lib/demo.ts";
 import {
+  ACTIVE_PHRASES,
   bestPhrases,
   type Hit,
   hearPrompt,
@@ -47,7 +48,8 @@ test("the public phrase catalog is unique, readable and stable for saved IDs", (
   for (const [id, phrase] of PHRASES.entries()) {
     const hits = new Map<number, Hit>();
     hearPrompt(phrase, hits, new Map());
-    expect(hits.get(id)).toEqual({ count: 1, starts: 1, whole: 1 });
+    if (ACTIVE_PHRASES.has(phrase)) expect(hits.get(id)).toEqual({ count: 1, starts: 1, whole: 1 });
+    else expect(hits.has(id)).toBe(false);
   }
 });
 
@@ -62,6 +64,54 @@ test("each phrase counts once per prompt and can be its opening or its entire te
     starts: 3,
     whole: 2,
   });
+});
+
+test("filler never wins, even as the most common opener or the entire prompt", () => {
+  const survey = count([
+    ...Array(12).fill("Can you?"),
+    ...Array(6).fill("Could we please?"),
+    ...Array(5).fill("we want"),
+    ...Array(4).fill("Can you ship it?"),
+    ...Array(3).fill("ship it!"),
+  ]);
+  const sessions = survey.finish();
+  const [sample] = sessions;
+  expect(sample?.patterns?.hits).toEqual([[PHRASES.indexOf("ship it"), 7, 3, 3]]);
+  expect(patternsOf(sessions)).toMatchObject({
+    eligible: 30,
+    top: [{ phrase: "ship it", count: 7, starts: 3, whole: 3 }],
+    opener: { phrase: "ship it", count: 3 },
+  });
+  expect(survey.localFavorites()).toEqual([]);
+});
+
+test("an older save can contain retired filler IDs without putting them back on cards", () => {
+  const [sample] = count(Array(12).fill("ok")).finish();
+  if (!sample?.patterns) throw new Error("Missing session");
+  sample.patterns.hits = [
+    [PHRASES.indexOf("can you"), 9, 9, 9],
+    [PHRASES.indexOf("i think"), 3, 3, 3],
+  ];
+  expect(sessionSample.safeParse(sample).success).toBe(true);
+  expect(patternsOf([sample])).toMatchObject({ eligible: 12, top: [], opener: null });
+  expect(patternsOf(count(Array(3).fill("could you")).finish())).toBeNull();
+});
+
+test("keep natural commands intact and never join words across a filler", () => {
+  const survey = count(
+    ["ship can you it", "ship it", "full send", "fix this", "run the tests"].flatMap((phrase) =>
+      Array(3).fill(phrase),
+    ),
+  );
+  const patterns = patternsOf(survey.finish());
+  expect(patterns?.top.map((p) => p.phrase).sort()).toEqual([
+    "fix this",
+    "full send",
+    "run the tests",
+    "ship it",
+  ]);
+  expect(patterns?.top.find((p) => p.phrase === "ship it")?.count).toBe(3);
+  expect(survey.localFavorites().some((p) => p.phrase.includes("can you"))).toBe(false);
 });
 
 test("a hidden word, code block, link, sentence or pasted message cannot join two fragments", () => {
@@ -171,7 +221,7 @@ test("coverage survives adding a legacy upload, without inferring any word order
     eligible: 4,
     questions: 3,
     chats: 2,
-    opener: { phrase: "can you", count: 3 },
+    opener: null,
     byApp: [
       { app: "codex", count: 3 },
       { app: "claude-code", count: 1 },

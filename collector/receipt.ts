@@ -1,5 +1,5 @@
 import { ACTIVITIES } from "../src/lib/activities.ts";
-import { PHRASES } from "../src/lib/phrases.ts";
+import { ACTIVE_PHRASES } from "../src/lib/phrases.ts";
 import { SWEARS, WORDS } from "../src/lib/vocabulary.ts";
 import { type SessionSample, tokensOf, type Upload } from "../src/lib/wire.ts";
 
@@ -34,7 +34,7 @@ export function receipt(sessions: SessionSample[]): string[] {
       "commit",
     )}: how many built something and how many fixed something`,
     "How many times you cut in, used plan mode, had approvals off or wrote a long prompt",
-    `Counts for ${WORDS.length} everyday words, ${SWEARS.length} swears and ${PHRASES.length} fixed phrases, including how often a phrase opened a prompt or stood alone`,
+    `Counts for ${WORDS.length} everyday words, ${SWEARS.length} swears and ${ACTIVE_PHRASES.size} fixed phrases, including how often a phrase opened a prompt or stood alone`,
     "How many prompts had three words or fewer, or contained a question mark",
     `Your time zone, ${zone()}`,
   ];

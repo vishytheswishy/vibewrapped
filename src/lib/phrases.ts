@@ -2,24 +2,23 @@ import { listed, masked, prose, SWEARS, type Swear } from "./vocabulary.ts";
 import type { SessionSample, Source } from "./wire.ts";
 
 /**
- * Phrases people repeat. One is only ever built from words on two fixed public lists: the
- * everyday words, and the small words below that hold a sentence together. The open-ended
- * combinations stay local. Only entries from PHRASES have an ID that can be saved.
+ * Stopwords stay in position so "ship it" stays intact. A phrase needs at
+ * least one other word to qualify. Only entries in PHRASES can be saved.
  */
-const SMALL = new Set(
+const STOP_WORDS = new Set(
   `
 a about after again all already also always am an and another any anymore are aren't around as at away
-ahead click double happen happened job quite rest sense sounds start thank write
-back be because been before being below better between both but by
+actually anything everything just let's like literally make maybe mean need please quite really rest simply sounds think want why
+back be because been before being below between both but by
 came can can't come coming could couldn't
-decide did didn't do does doesn't doing don't done down
+did didn't do does doesn't doing don't done down
 each either else even ever every everyone exact extra
 few first for from full
-get gets getting give go goes going gonna gone got gotta
-had has hasn't have haven't having he hear hell hello her here here's him his hold how how's
+get gets getting give goes going gonna gone got gotta
+had has hasn't have haven't having he hear hello her here here's him his hold how how's
 i i'd i'll i'm i've if in inside into is isn't it it'll it's its itself
 kind kinda know
-last least left less let long look looks lot lots
+last least left less let long lot lots
 many may me might mind mine more most much must my myself
 near next night no none nor not now
 of off oh on once one ones only onto or other our out over own
@@ -28,12 +27,20 @@ rather re right
 said say says see seem seems she should shouldn't since so some someone something somehow sort soon still such
 take takes tell than that that's the their them then there there's these they they're thing things this those though three through time times to together told too took totally towards tried trying turn two
 under until up us used using
-very via worries
-wanna was wasn't way ways we we'll we're we've well went were what what's whatever when where where's whether which while who who's whole will with within without won't word words worked working works would wouldn't
+very via
+wanna was wasn't way ways we we'll we're we've well went were what what's whatever when where where's whether which while who who's whole will with within without won't word words would wouldn't
 yet you you'd you'll you're you've your yours yourself
 `
     .trim()
     .split(/\s+/),
+);
+export const contentWord = (one: string) => !STOP_WORDS.has(one);
+
+/** Words used by the phrase list but absent from the single-word list. */
+const EXTRA = new Set(
+  "ahead click decide double go happen happened hell job sense start thank worries write".split(
+    " ",
+  ),
 );
 
 /**
@@ -231,7 +238,19 @@ export const PHRASES = [
 
 export const LONGEST_PHRASE = 5;
 const swears = new Set<string>(SWEARS);
-const word = (raw: string): string | undefined => (SMALL.has(raw) ? raw : listed(raw));
+const word = (raw: string): string | undefined =>
+  STOP_WORDS.has(raw) || EXTRA.has(raw) ? raw : listed(raw);
+
+// Skip request frames as a unit. The sliding window still finds "ship it" inside
+// "can you ship it", at its real position, without joining non-adjacent words.
+const REQUEST =
+  /(?:^| )(?:(?:can|could|do|did|may|might|should|will|would) (?:i|we|you)|(?:i|we) (?:like|mean|need|should|think|want))(?: |$)/;
+const useful = (phrase: string, words: string[]) =>
+  !REQUEST.test(phrase) && words.some(contentWord);
+
+// Retired IDs stay readable in old uploads. Neither fresh counts nor stories use them.
+const ids = new Map<string, number>(PHRASES.map((phrase, id) => [phrase, id]));
+export const ACTIVE_PHRASES = new Set<string>(PHRASES.filter((p) => useful(p, p.split(" "))));
 
 /** Words that leave a phrase hanging when they come last, and say nothing when they come first. */
 const HANGS = new Set(
@@ -245,18 +264,15 @@ const WEAK_START = new Set(
   ),
 );
 
-/** Whether a phrase stands on its own, so "of the" and "you can" never make a card. */
-function stands(words: string[]): boolean {
+/** The public list includes complete commands like "fix this" that end in stopwords. */
+function stands(phrase: string, words = phrase.split(" ")): boolean {
+  if (ids.has(phrase)) return ACTIVE_PHRASES.has(phrase);
   const [first = "", last = ""] = [words[0], words.at(-1)];
   return (
-    !WEAK_START.has(first) &&
-    !HANGS.has(last) &&
-    new Set(words).size > 1 &&
-    words.some((one) => !SMALL.has(one) || /^(?:why|what|how|who|wtf)$/.test(one))
+    !WEAK_START.has(first) && !HANGS.has(last) && new Set(words).size > 1 && useful(phrase, words)
   );
 }
 
-const ids = new Map<string, number>(PHRASES.map((phrase, id) => [phrase, id]));
 const TOKEN = /[\p{L}\p{N}][\p{L}\p{N}'-]*|[^\s\p{L}\p{N}]+/gu;
 const LEADING = /^[\s"'“‘(]+/u;
 const TRAILING = /[\s"'”’?!.,…)]*$/u;
@@ -291,6 +307,7 @@ export function hearPrompt(text: string, counts: Map<number, Hit>, local: Map<st
       const phrase = run.join(" ");
       if (found.has(phrase)) continue;
       found.add(phrase);
+      if (!stands(phrase, run)) continue;
       const id = ids.get(phrase);
       if (id !== undefined) {
         const hit = counts.get(id) ?? zero();
@@ -300,7 +317,7 @@ export function hearPrompt(text: string, counts: Map<number, Hit>, local: Map<st
           if (run.length === words.length) hit.whole++;
         }
         counts.set(id, hit);
-      } else if (stands(run)) local.set(phrase, (local.get(phrase) ?? 0) + 1);
+      } else local.set(phrase, (local.get(phrase) ?? 0) + 1);
     }
   }
   return { size, question: said.includes("?") };
@@ -308,16 +325,9 @@ export function hearPrompt(text: string, counts: Map<number, Hit>, local: Map<st
 
 /** Distinctive expressions outrank sentence fragments. Hide shorter copies of the same habit. */
 export function bestPhrases(phrases: Phrase[], most: number): Phrase[] {
-  const score = (p: Phrase) => {
-    // These are useful opening moves, but rarely a person's catchphrase.
-    const fragment =
-      /^(?:(?:i|we) (?:want|need|think|should|mean)|make it|want it|let's do|can (?:we|you) \w+)$/.test(
-        p.phrase,
-      );
-    return (p.count * (fragment ? 0.4 : 1) + p.whole) * (p.phrase.split(" ").length - 0.5);
-  };
+  const score = (p: Phrase) => (p.count + p.whole) * (p.phrase.split(" ").length - 0.5);
   const ranked = phrases
-    .filter((p) => p.count >= 3 && (p.whole >= 3 || stands(p.phrase.split(" "))))
+    .filter((p) => p.count >= 3 && stands(p.phrase))
     .toSorted(
       (a, b) =>
         score(b) - score(a) ||
@@ -363,6 +373,7 @@ export function patternsOf(sessions: SessionSample[]) {
     short += patterns.short;
     questions += patterns.questions;
     for (const [id, count, starts, whole] of patterns.hits) {
+      if (!ACTIVE_PHRASES.has(PHRASES[id] ?? "")) continue;
       const sum = totals.get(id) ?? zero();
       sum.count += count;
       sum.starts += starts;
@@ -373,9 +384,14 @@ export function patternsOf(sessions: SessionSample[]) {
   const all = [...totals].map(([id, hit]) => ({ phrase: PHRASES[id] ?? "", ...hit }));
   const top = bestPhrases(all, 5);
   const [opener] = all
-    .filter(({ phrase, starts }) => starts >= 3 && phrase.split(" ").length === 2)
-    .toSorted((a, b) => b.starts - a.starts || a.phrase.localeCompare(b.phrase));
-  if (!top.length && !opener && eligible < 10) return null;
+    .filter(({ starts }) => starts >= 3)
+    .toSorted(
+      (a, b) =>
+        b.starts - a.starts ||
+        b.phrase.length - a.phrase.length ||
+        a.phrase.localeCompare(b.phrase),
+    );
+  if (!top.length && eligible < 10) return null;
   const lead = top[0]?.phrase;
   let chats = 0;
   const byApp = new Map<Source, { app: Source; count: number; eligible: number }>();

@@ -9,7 +9,7 @@ import {
   workWeeks,
 } from "../lib/human.ts";
 import { LEGEND_CONTRIBUTIONS, LINUS } from "../lib/legends.ts";
-import { PHRASES } from "../lib/phrases.ts";
+import { ACTIVE_PHRASES } from "../lib/phrases.ts";
 import { type Spend, TRACKERS } from "../lib/spend.ts";
 import { APPS, clockTime, type SceneId, type Story, type Type } from "../lib/story.ts";
 import { SWEARS, WORDS } from "../lib/vocabulary.ts";
@@ -257,10 +257,10 @@ const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => C
           human: "That's a standup where everyone is you.",
           fine: agents > 0 ? `${count(agents, "subagent")} over the year.` : undefined,
         },
-  phrases: ({ top, chats, opener, eligible, short, questions, uncounted }) => {
+  phrases: ({ top, chats, eligible, short, questions, uncounted }) => {
     const first = top[0];
     const fine = [
-      `We checked ${count(eligible, "prompt")} for ${PHRASES.length} common phrases of two to five words. Each gets one vote per prompt. Longer phrases and ones you sent on their own get extra weight.`,
+      `We checked ${count(eligible, "prompt")} for ${ACTIVE_PHRASES.size} phrases of two to five words. We skip filler and count each phrase once per prompt. Longer phrases and ones you sent on their own get extra weight.`,
       "We ignore pasted code, paths and prompts over 1,000 characters. Only counts and public phrase IDs are saved.",
       uncounted > 0 &&
         `${count(uncounted, "prompt")} from older imports had no phrase counts. Add those chats again to include them.`,
@@ -276,14 +276,6 @@ const TELL: { [Id in SceneId]: (told: NonNullable<Story[Id]>, story: Story) => C
           first.whole > 0
             ? `${count(first.whole, "time")}, that was the whole prompt.`
             : `${percent(first.count / eligible)} of your prompts. You have a catchphrase.`,
-        fine,
-      };
-    if (opener)
-      return {
-        setup: "Your opening move",
-        big: opener.phrase,
-        unit: `started ${count(opener.count, "prompt")}`,
-        human: `${percent(opener.count / eligible)} of the time, those were your first two words.`,
         fine,
       };
     return {
