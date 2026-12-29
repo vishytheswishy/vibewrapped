@@ -6,7 +6,7 @@ import { books, workWeeksIn } from "./human.ts";
 import type { Language } from "./languages.ts";
 import { FEWEST_DAYS, LEGEND_CONTRIBUTIONS, race } from "./legends.ts";
 import { type Note, patchNotes } from "./notes.ts";
-import { patternsOf } from "./phrases.ts";
+import { contentWord, patternsOf } from "./phrases.ts";
 import { type Spend, spendOf } from "./spend.ts";
 import { comparedToday, FEWEST_CONTRIBUTIONS, type Today } from "./today.ts";
 import { masked, type Swear } from "./vocabulary.ts";
@@ -601,7 +601,9 @@ export function tellStory(
     .map((session) => ({ session, active: sum(session.active.map(([from, to]) => to - from)) }))
     .reduce((a, b) => (b.active > a.active ? b : a));
 
-  const top = ranked(sessions.map((session) => session.spoken.words));
+  const top = ranked(sessions.map((session) => session.spoken.words)).filter(([word]) =>
+    contentWord(word),
+  );
   const swears = ranked(sessions.map((session) => session.spoken.swears));
   const seam = longestRunOf(activeDays);
   const peak = mostAtOnce(sessions.flatMap((session) => session.active));

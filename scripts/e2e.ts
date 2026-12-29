@@ -478,11 +478,15 @@ try {
     .waitFor({ state: "attached" });
   await ann.getByRole("button", { name: "How we counted" }).click();
   check(
-    "the signature phrase, opening move and explanation agree",
-    await ann
+    "openings skip filler and keep two-word commands",
+    (await ann
       .getByRole("dialog")
-      .getByText(/Started with “can you”/)
-      .count(),
+      .getByText(/Started with “ship it”/)
+      .count()) &&
+      !(await ann
+        .getByRole("dialog")
+        .getByText(/can you/i)
+        .count()),
   );
   const row = ann.getByRole("row").filter({ hasText: "ship it" });
   check(

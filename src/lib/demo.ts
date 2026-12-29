@@ -115,8 +115,7 @@ export function demoSamples(): SessionSample[] {
           questions: said(0.31),
           hits: [
             [PHRASES.indexOf("ship it"), shipIt, said(0.06), said(0.04)],
-            [PHRASES.indexOf("can you"), said(0.18), said(0.16), 0],
-            [PHRASES.indexOf("try again"), said(0.07), said(0.04), 0],
+            [PHRASES.indexOf("try again"), said(0.09), said(0.08), said(0.03)],
             [PHRASES.indexOf("looks good"), said(0.05), said(0.05), 0],
           ].filter(([, hits]) => hits) as [number, number, number, number][],
         },

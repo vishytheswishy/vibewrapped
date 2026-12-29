@@ -394,15 +394,17 @@ test("adds up words and swears, and prints swears masked", () => {
   const told = tellStory(
     [
       sample("2026-03-02T10:00:00Z", 9, {
-        spoken: { words: { fix: 2, why: 1 }, swears: { shit: 1 } },
+        spoken: { words: { fix: 2, ship: 1, why: 20, just: 9 }, swears: { shit: 1 } },
       }),
-      sample("2026-03-03T10:00:00Z", 9, { spoken: { words: { why: 3 }, swears: { fuck: 2 } } }),
+      sample("2026-03-03T10:00:00Z", 9, {
+        spoken: { words: { ship: 3, want: 18 }, swears: { fuck: 2 } },
+      }),
     ],
     { year: 2026, timeZone: "UTC", name: "Ann", github: null },
   );
   expect(told?.words).toEqual({
     top: [
-      { word: "why", count: 4 },
+      { word: "ship", count: 4 },
       { word: "fix", count: 2 },
     ],
     swears: 3,

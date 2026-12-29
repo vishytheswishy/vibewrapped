@@ -51,7 +51,9 @@ The counter never sends raw prompts, replies, code, commands, commit messages, f
 The counter looks for repeated sequences of two to five words (n-grams). It counts a phrase once per prompt, even
 when repeated, and tracks how often it started a prompt or was the whole message. It skips commands, long pastes,
 code blocks, links and paths. The signature phrase needs at least three prompts. Longer and standalone phrases get
-more weight. Shorter versions of an already selected phrase drop out.
+more weight. Shorter versions of an already selected phrase drop out. Rankings and opening lines skip filler
+such as “can you” and “we want”. We keep words in place, so “can you ship it?” counts toward “ship it”
+without counting as an opening or a standalone “ship it”.
 
 Only IDs from a [fixed public phrase list](src/lib/phrases.ts) and their counts can be saved. This can reveal
 that you sent a phrase such as “ship it” on its own. Extra combinations appear only during a local scan.
